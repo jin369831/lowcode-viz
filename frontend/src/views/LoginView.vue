@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
@@ -20,10 +20,8 @@ const form = reactive({
 
 const rules: FormRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' },
-  ],
+  // 登录只校验非空，密码策略由后端与用户创建流程保证
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
 /** 登录成功后回跳：仅允许站内路径，避免开放重定向 */
@@ -76,6 +74,7 @@ async function handleSubmit(): Promise<void> {
         <el-form-item label="用户名" prop="username">
           <el-input
             v-model="form.username"
+            maxlength="64"
             placeholder="请输入用户名"
             :prefix-icon="User"
             clearable
@@ -86,6 +85,7 @@ async function handleSubmit(): Promise<void> {
           <el-input
             v-model="form.password"
             type="password"
+            maxlength="64"
             placeholder="请输入密码"
             :prefix-icon="Lock"
             show-password

@@ -12,7 +12,8 @@ public final class ResultCode {
     public static final int FORBIDDEN = 403;
     public static final int INTERNAL_ERROR = 500;
 
-    public static final String MSG_SUCCESS = "操作成功";
+    /** 契约约定：成功提示信息固定为 ok */
+    public static final String MSG_SUCCESS = "ok";
     public static final String MSG_BAD_REQUEST = "请求参数错误";
     public static final String MSG_UNAUTHORIZED = "未认证或登录已过期";
     public static final String MSG_FORBIDDEN = "没有访问权限";

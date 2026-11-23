@@ -1,23 +1,15 @@
+# 测试专用配置：H2 数据源与建库/种子脚本统一由 application-h2.yml 提供，
+# 这里只覆盖测试需要的 JWT 长度、日志级别，避免与本地联调配置漂移。
 spring:
-  datasource:
-    driver-class-name: org.h2.Driver
-    url: "jdbc:h2:mem:lowcode_viz;MODE=MySQL;DB_CLOSE_DELAY=-1"
-    username: sa
-    password: ""
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:db/schema-h2.sql
-      data-locations: classpath:db/data-h2.sql
+  config:
+    import: classpath:application-h2.yml
 
-mybatis-plus:
-  global-config:
-    banner: false
-    db-config:
-      id-type: auto
-      logic-delete-field: deleted
-      logic-delete-value: 1
-      logic-not-delete-value: 0
+app:
+  jwt:
+    secret: lowcode-viz-test-jwt-secret-key-at-least-32-bytes
+    expire-minutes: 60
+  crypto:
+    aes-key: lowcode-viz-test-aes-key
 
 logging:
   level:

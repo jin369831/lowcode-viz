@@ -1,33 +1,12 @@
 import { request } from '@/utils/request'
+import type {
+  ChangePasswordPayload,
+  LoginPayload,
+  LoginResult,
+  UserInfo,
+} from '@/types/api'
 
-/** 后端统一响应结构（与后端约定：成功 code=0） */
-export interface ApiResult<T> {
-  code: number
-  message: string
-  data: T
-}
-
-/** 登录入参 */
-export interface LoginPayload {
-  username: string
-  password: string
-}
-
-/** 用户信息 */
-export interface UserInfo {
-  id: number
-  username: string
-  nickname: string
-  roles: string[]
-}
-
-/** 登录返回结果 */
-export interface LoginResult {
-  token: string
-  userInfo: UserInfo
-}
-
-/** 登录 */
+/** 登录（POST /api/auth/login） */
 export function login(payload: LoginPayload): Promise<LoginResult> {
   return request<LoginResult>({
     url: '/auth/login',
@@ -36,10 +15,29 @@ export function login(payload: LoginPayload): Promise<LoginResult> {
   })
 }
 
-/** 获取当前登录用户信息 */
-export function getMe(): Promise<UserInfo> {
+/** 获取当前登录用户信息（GET /api/auth/me） */
+export function me(): Promise<UserInfo> {
   return request<UserInfo>({
     url: '/auth/me',
     method: 'get',
   })
+}
+
+/** 修改当前用户密码（PUT /api/auth/password） */
+export function changePassword(payload: ChangePasswordPayload): Promise<null> {
+  return request<null>({
+    url: '/auth/password',
+    method: 'put',
+    data: payload,
+  })
+}
+
+/** 兼容旧命名：等价于 me() */
+export const getMe = me
+
+export type {
+  ChangePasswordPayload,
+  LoginPayload,
+  LoginResult,
+  UserInfo,
 }

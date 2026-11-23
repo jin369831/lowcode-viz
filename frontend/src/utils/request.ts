@@ -6,13 +6,8 @@ import axios, {
 } from 'axios'
 import { ElMessage } from 'element-plus'
 import { getToken, removeToken } from './auth'
-
-/** 后端统一返回结构 */
-export interface Result<T = unknown> {
-  code: number
-  message: string
-  data: T
-}
+import { resolveHttpError } from './http'
+import type { Result } from '@/types/api'
 
 /** axios 实例：统一 /api 前缀与超时时间 */
 const service = axios.create({
@@ -45,10 +40,13 @@ service.interceptors.response.use(
     return Promise.reject(new Error(message))
   },
   (error: AxiosError<Result>) => {
-    const status = error.response?.status
+    const resolved = resolveHttpError({
+      status: error.response?.status,
+      message: error.response?.data?.message,
+    })
 
     // 401：清除本地 token 并跳转登录页（用 window.location 避免与 router 循环依赖）
-    if (status === 401) {
+    if (resolved.unauthorized) {
       removeToken()
       if (window.location.pathname !== '/login') {
         const redirect = encodeURIComponent(
@@ -56,13 +54,9 @@ service.interceptors.response.use(
         )
         window.location.href = `/login?redirect=${redirect}`
       }
-      ElMessage.error('登录已过期，请重新登录')
-      return Promise.reject(error)
     }
 
-    const message =
-      error.response?.data?.message || error.message || '网络异常，请稍后重试'
-    ElMessage.error(message)
+    ElMessage.error(resolved.message)
     return Promise.reject(error)
   },
 )

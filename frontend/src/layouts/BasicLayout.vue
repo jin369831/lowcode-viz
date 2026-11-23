@@ -1,42 +1,52 @@
 <script setup lang="ts">
-import { computed, markRaw, onMounted, type Component } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
+  ArrowDown,
   Collection,
   DataBoard,
   EditPen,
   Files,
+  Setting,
   Shop,
-  User,
 } from '@element-plus/icons-vue'
+import { menuConfig } from '@/config/menu'
+import { filterMenus } from '@/utils/permissions'
 import { useUserStore } from '@/stores/user'
+import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 
-interface MenuItem {
-  path: string
-  title: string
-  icon: Component
+/** 菜单图标名 → 组件映射（菜单配置保持纯数据，便于单测） */
+const iconMap: Record<string, Component> = {
+  DataBoard,
+  Collection,
+  Files,
+  EditPen,
+  Shop,
+  Setting,
 }
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-// 侧边菜单配置（与 router/index.ts 中的子路由一一对应）
-const menus: MenuItem[] = [
-  { path: '/workbench', title: '工作台', icon: markRaw(DataBoard) },
-  { path: '/datasource', title: '数据源', icon: markRaw(Collection) },
-  { path: '/dataset', title: '数据集', icon: markRaw(Files) },
-  { path: '/designer', title: '页面设计', icon: markRaw(EditPen) },
-  { path: '/template', title: '模板市场', icon: markRaw(Shop) },
-  { path: '/system/user', title: '系统用户', icon: markRaw(User) },
-]
-
+/** 按当前用户权限过滤后的侧边菜单 */
+const menus = computed(() => filterMenus(menuConfig, userStore.permissions))
 const activeMenu = computed(() => route.path)
 const pageTitle = computed(() => route.meta.title ?? '')
 const username = computed(() => userStore.displayName)
 
+const passwordDialogVisible = ref(false)
+
+function resolveIcon(name?: string): Component | undefined {
+  return name ? iconMap[name] : undefined
+}
+
 async function handleCommand(command: string): Promise<void> {
+  if (command === 'password') {
+    passwordDialogVisible.value = true
+    return
+  }
   if (command === 'logout') {
     userStore.logout()
     ElMessage.success('已退出登录')
@@ -44,29 +54,45 @@ async function handleCommand(command: string): Promise<void> {
   }
 }
 
-onMounted(() => {
-  // 刷新页面后用户信息仅存在内存中，需要重新拉取
-  if (!userStore.userInfo) {
-    userStore.fetchMe().catch(() => {
-      // 拉取失败（如 token 失效）由 request 拦截器统一处理，此处不阻塞页面
-    })
-  }
-})
+/** 修改密码成功后清登录态，强制使用新密码重新登录 */
+async function handlePasswordChanged(): Promise<void> {
+  userStore.logout()
+  await router.push('/login')
+}
 </script>
 
 <template>
   <el-container class="basic-layout">
     <el-aside class="basic-layout__aside">
       <div class="basic-layout__logo">低代码平台</div>
-      <el-menu
-        :default-active="activeMenu"
-        class="basic-layout__menu"
-        router
-      >
-        <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">
-          <el-icon><component :is="item.icon" /></el-icon>
-          <span>{{ item.title }}</span>
-        </el-menu-item>
+      <el-menu :default-active="activeMenu" class="basic-layout__menu" router>
+        <template v-for="item in menus" :key="item.path">
+          <el-sub-menu
+            v-if="item.children && item.children.length > 0"
+            :index="item.path"
+          >
+            <template #title>
+              <el-icon v-if="item.icon">
+                <component :is="resolveIcon(item.icon)" />
+              </el-icon>
+              <span>{{ item.title }}</span>
+            </template>
+            <el-menu-item
+              v-for="child in item.children"
+              :key="child.path"
+              :index="child.path"
+            >
+              <span>{{ child.title }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+
+          <el-menu-item v-else :index="item.path">
+            <el-icon v-if="item.icon">
+              <component :is="resolveIcon(item.icon)" />
+            </el-icon>
+            <span>{{ item.title }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
     </el-aside>
 
@@ -80,11 +106,14 @@ onMounted(() => {
               {{ username.slice(0, 1) }}
             </el-avatar>
             <span class="basic-layout__username">{{ username }}</span>
-            <el-icon class="basic-layout__arrow"><arrow-down /></el-icon>
+            <el-icon class="basic-layout__arrow"><ArrowDown /></el-icon>
           </span>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+              <el-dropdown-item command="password">修改密码</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>
+                退出登录
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -94,6 +123,11 @@ onMounted(() => {
         <router-view />
       </el-main>
     </el-container>
+
+    <ChangePasswordDialog
+      v-model="passwordDialogVisible"
+      @success="handlePasswordChanged"
+    />
   </el-container>
 </template>
 

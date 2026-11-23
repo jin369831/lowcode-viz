@@ -1,27 +1,211 @@
 -- ============================================================
--- 低代码可视化平台 - 系统用户表（MySQL 8.x）
--- 说明：脚手架阶段登录使用 application.yml 中的内存 demo 用户
---       （admin / 123456），本表用于后续接入数据库认证。
---       password 字段为 BCrypt 哈希（明文 123456，仅供开发环境，
---       生产环境请替换为更强密码的哈希）。
+-- 低代码可视化平台 - P0 一期数据库脚本（MySQL 8.x）
+-- 说明：
+--   1. 用户密码统一使用 BCrypt；种子账号 admin/designer/viewer 密码均为 123456
+--   2. 数据源密码使用 AES（密钥 app.crypto.aes-key）加密后存 password_cipher
+--   3. 审计字段 create_by/create_time/update_by/update_time 由 MyBatis-Plus 自动填充
+--   4. 逻辑删除：deleted 0-正常，1-已删除
 -- ============================================================
 
+SET NAMES utf8mb4;
+
+-- ------------------------------------------------------------
+-- 系统用户
+-- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `sys_user`
 (
-    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
-    `username`    VARCHAR(64)  NOT NULL COMMENT '登录名',
-    `password`    VARCHAR(128) NOT NULL COMMENT 'BCrypt 密码哈希',
-    `nickname`    VARCHAR(64)  DEFAULT NULL COMMENT '昵称',
-    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
-    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
-    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `id`              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `username`        VARCHAR(64)  NOT NULL COMMENT '登录名',
+    `password`        VARCHAR(128) NOT NULL COMMENT 'BCrypt 密码哈希',
+    `nickname`        VARCHAR(64)  DEFAULT NULL COMMENT '昵称',
+    `email`           VARCHAR(128) DEFAULT NULL COMMENT '邮箱',
+    `phone`           VARCHAR(32)  DEFAULT NULL COMMENT '手机号',
+    `avatar`          VARCHAR(255) DEFAULT NULL COMMENT '头像地址',
+    `status`          TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
+    `last_login_time` DATETIME     DEFAULT NULL COMMENT '最后登录时间',
+    `deleted`         TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`       VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`       VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_sys_user_username` (`username`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='系统用户表';
 
--- 初始管理员（password 为 123456 的 BCrypt 哈希；当前登录仍走内存 demo 用户）
-INSERT INTO `sys_user` (`username`, `password`, `nickname`, `status`, `deleted`)
-VALUES ('admin', '$2a$10$71yOWgb/lE8RivktFjPzy.bf8G6ze7Y6THlERBg9T6QwEGdTHrOce', '管理员', 1, 0)
-ON DUPLICATE KEY UPDATE `nickname` = VALUES(`nickname`);
+-- ------------------------------------------------------------
+-- 系统角色
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_role`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `code`        VARCHAR(64)  NOT NULL COMMENT '角色编码，如 ADMIN',
+    `name`        VARCHAR(64)  NOT NULL COMMENT '角色名称',
+    `description` VARCHAR(255) DEFAULT NULL COMMENT '描述',
+    `builtin`     TINYINT      NOT NULL DEFAULT 0 COMMENT '是否内置：1-是，0-否',
+    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sys_role_code` (`code`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='系统角色表';
+
+-- ------------------------------------------------------------
+-- 用户-角色关联
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_user_role`
+(
+    `id`      BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `user_id` BIGINT NOT NULL COMMENT '用户 id',
+    `role_id` BIGINT NOT NULL COMMENT '角色 id',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sys_user_role` (`user_id`, `role_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='用户角色关联表';
+
+-- ------------------------------------------------------------
+-- 菜单/权限
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_menu`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `parent_id`   BIGINT       NOT NULL DEFAULT 0 COMMENT '父级 id，0 表示顶级',
+    `name`        VARCHAR(64)  NOT NULL COMMENT '菜单名称',
+    `type`        CHAR(1)      NOT NULL DEFAULT 'C' COMMENT '类型：M-目录，C-菜单，F-按钮',
+    `path`        VARCHAR(255) DEFAULT NULL COMMENT '路由地址',
+    `component`   VARCHAR(255) DEFAULT NULL COMMENT '前端组件路径',
+    `perms`       VARCHAR(128) DEFAULT NULL COMMENT '权限标识，如 system:user:list',
+    `icon`        VARCHAR(64)  DEFAULT NULL COMMENT '图标',
+    `sort`        INT          NOT NULL DEFAULT 0 COMMENT '排序',
+    `visible`     TINYINT      NOT NULL DEFAULT 1 COMMENT '是否显示：1-显示，0-隐藏',
+    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='菜单权限表';
+
+-- ------------------------------------------------------------
+-- 角色-菜单关联
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_role_menu`
+(
+    `id`      BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `role_id` BIGINT NOT NULL COMMENT '角色 id',
+    `menu_id` BIGINT NOT NULL COMMENT '菜单 id',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sys_role_menu` (`role_id`, `menu_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='角色菜单关联表';
+
+-- ------------------------------------------------------------
+-- 数据源
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `ds_datasource`
+(
+    `id`              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `name`            VARCHAR(64)  NOT NULL COMMENT '数据源名称',
+    `type`            VARCHAR(32)  NOT NULL DEFAULT 'MYSQL' COMMENT '类型，当前仅 MYSQL',
+    `host`            VARCHAR(128) NOT NULL COMMENT '主机',
+    `port`            INT          NOT NULL COMMENT '端口',
+    `database_name`   VARCHAR(128) NOT NULL COMMENT '数据库名',
+    `username`        VARCHAR(128) NOT NULL COMMENT '连接用户名',
+    `password_cipher` VARCHAR(512) DEFAULT NULL COMMENT 'AES 加密后的密码，禁止明文存储',
+    `pool_max`        INT          NOT NULL DEFAULT 10 COMMENT '连接池最大连接数',
+    `pool_timeout`    INT          NOT NULL DEFAULT 30 COMMENT '连接池超时时间（秒）',
+    `status`          TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `remark`          VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `last_check_time` DATETIME     DEFAULT NULL COMMENT '最近一次连接测试时间',
+    `last_check_ok`   TINYINT      DEFAULT NULL COMMENT '最近一次连接测试是否成功：1-成功，0-失败',
+    `deleted`         TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`       VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`       VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='数据源表';
+
+-- ============================================================
+-- 种子数据
+-- 密码明文均为 123456（BCrypt 哈希见下）；生产环境请替换
+-- ============================================================
+
+INSERT INTO `sys_role` (`id`, `code`, `name`, `description`, `builtin`, `status`, `deleted`, `create_by`)
+VALUES (1, 'ADMIN', '管理员', '系统管理员，拥有全部权限', 1, 1, 0, 'system'),
+       (2, 'DESIGNER', '报表设计者', '可设计数据集与页面', 1, 1, 0, 'system'),
+       (3, 'VIEWER', '查看者', '仅可查看工作台与页面', 1, 1, 0, 'system')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`), `builtin` = 1;
+
+INSERT INTO `sys_user` (`id`, `username`, `password`, `nickname`, `email`, `phone`, `status`, `deleted`, `create_by`)
+VALUES (1, 'admin', '$2a$10$71yOWgb/lE8RivktFjPzy.bf8G6ze7Y6THlERBg9T6QwEGdTHrOce', '管理员', 'admin@example.com', NULL, 1, 0, 'system'),
+       (2, 'designer', '$2a$10$71yOWgb/lE8RivktFjPzy.bf8G6ze7Y6THlERBg9T6QwEGdTHrOce', '设计者', 'designer@example.com', NULL, 1, 0, 'system'),
+       (3, 'viewer', '$2a$10$71yOWgb/lE8RivktFjPzy.bf8G6ze7Y6THlERBg9T6QwEGdTHrOce', '查看者', 'viewer@example.com', NULL, 1, 0, 'system')
+ON DUPLICATE KEY UPDATE `nickname` = VALUES(`nickname`), `email` = VALUES(`email`), `status` = 1;
+
+INSERT IGNORE INTO `sys_user_role` (`user_id`, `role_id`)
+VALUES (1, 1),
+       (2, 2),
+       (3, 3);
+
+-- 菜单：目录/页面（M/C）
+INSERT INTO `sys_menu` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `perms`, `icon`, `sort`, `visible`, `status`, `deleted`, `create_by`)
+VALUES (1, 0, '工作台', 'C', '/workbench', 'workbench/index', 'workbench:view', 'DashboardOutlined', 1, 1, 1, 0, 'system'),
+       (2, 0, '数据源管理', 'C', '/datasource', 'datasource/index', 'datasource:list', 'DatabaseOutlined', 2, 1, 1, 0, 'system'),
+       (3, 0, '数据集', 'C', '/dataset', 'dataset/index', 'dataset:list', 'TableOutlined', 3, 1, 1, 0, 'system'),
+       (4, 0, '页面设计', 'C', '/project', 'project/index', 'page:list', 'LayoutOutlined', 4, 1, 1, 0, 'system'),
+       (5, 0, '模板市场', 'C', '/template', 'template/index', 'template:list', 'AppstoreOutlined', 5, 1, 1, 0, 'system'),
+       (6, 0, '系统管理', 'M', '/system', NULL, NULL, 'SettingOutlined', 6, 1, 1, 0, 'system'),
+       (7, 6, '用户管理', 'C', '/system/user', 'system/user/index', 'system:user:list', 'UserOutlined', 1, 1, 1, 0, 'system'),
+       (8, 6, '角色管理', 'C', '/system/role', 'system/role/index', 'system:role:list', 'TeamOutlined', 2, 1, 1, 0, 'system'),
+       (9, 6, '操作日志', 'C', '/system/log', 'system/log/index', 'system:log:list', 'FileTextOutlined', 3, 0, 1, 0, 'system'),
+       (29, 6, '字典管理', 'C', '/system/dict', 'system/dict/index', 'system:dict:list', 'BookOutlined', 4, 0, 1, 0, 'system')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
+
+-- 菜单：按钮权限（F）
+INSERT INTO `sys_menu` (`id`, `parent_id`, `name`, `type`, `perms`, `sort`, `visible`, `status`, `deleted`, `create_by`)
+VALUES (10, 2, '数据源新增', 'F', 'datasource:add', 1, 0, 1, 0, 'system'),
+       (11, 2, '数据源修改', 'F', 'datasource:edit', 2, 0, 1, 0, 'system'),
+       (12, 2, '数据源删除', 'F', 'datasource:remove', 3, 0, 1, 0, 'system'),
+       (13, 2, '数据源测试', 'F', 'datasource:test', 4, 0, 1, 0, 'system'),
+       (14, 3, '数据集新增', 'F', 'dataset:add', 1, 0, 1, 0, 'system'),
+       (15, 3, '数据集修改', 'F', 'dataset:edit', 2, 0, 1, 0, 'system'),
+       (16, 3, '数据集删除', 'F', 'dataset:remove', 3, 0, 1, 0, 'system'),
+       (17, 4, '页面新增', 'F', 'page:add', 1, 0, 1, 0, 'system'),
+       (18, 4, '页面修改', 'F', 'page:edit', 2, 0, 1, 0, 'system'),
+       (19, 4, '页面删除', 'F', 'page:remove', 3, 0, 1, 0, 'system'),
+       (20, 4, '页面发布', 'F', 'page:publish', 4, 0, 1, 0, 'system'),
+       (21, 4, '设计器访问', 'F', 'designer:view', 5, 0, 1, 0, 'system'),
+       (22, 7, '用户新增', 'F', 'system:user:add', 1, 0, 1, 0, 'system'),
+       (23, 7, '用户修改', 'F', 'system:user:edit', 2, 0, 1, 0, 'system'),
+       (24, 7, '用户删除', 'F', 'system:user:remove', 3, 0, 1, 0, 'system'),
+       (25, 7, '重置密码', 'F', 'system:user:resetPwd', 4, 0, 1, 0, 'system'),
+       (26, 8, '角色新增', 'F', 'system:role:add', 1, 0, 1, 0, 'system'),
+       (27, 8, '角色修改', 'F', 'system:role:edit', 2, 0, 1, 0, 'system'),
+       (28, 8, '角色删除', 'F', 'system:role:remove', 3, 0, 1, 0, 'system')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
+
+-- ADMIN：全部权限
+INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT 1, `id` FROM `sys_menu` WHERE `deleted` = 0;
+
+-- DESIGNER：工作台、数据源查看/测试、数据集、页面、设计器、模板
+INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT 2, `id` FROM `sys_menu`
+WHERE `deleted` = 0
+  AND (`perms` IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset:list', 'dataset:add',
+                   'dataset:edit', 'dataset:remove', 'page:list', 'page:add', 'page:edit', 'page:remove',
+                   'page:publish', 'designer:view', 'template:list'));
+
+-- VIEWER：工作台、页面查看
+INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT 3, `id` FROM `sys_menu`
+WHERE `deleted` = 0
+  AND `perms` IN ('workbench:view', 'page:list');

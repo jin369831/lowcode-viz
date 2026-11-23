@@ -1,6 +1,7 @@
 package com.lowcode.viz.common;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,6 +40,14 @@ public class GlobalExceptionHandler {
         }
         log.warn("参数校验失败: {}", message);
         return ResponseEntity.badRequest().body(Result.fail(ResultCode.BAD_REQUEST, message));
+    }
+
+    /** 唯一约束冲突（如用户名、角色编码重复）：HTTP 400 */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<Result<Void>> handleDuplicateKey(DuplicateKeyException e) {
+        log.warn("数据唯一约束冲突: {}", e.getMessage());
+        return ResponseEntity.badRequest()
+                .body(Result.fail(ResultCode.BAD_REQUEST, "数据已存在，违反唯一约束"));
     }
 
     /** 已认证但权限不足：HTTP 403（覆盖 @PreAuthorize 抛出的异常） */

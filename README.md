@@ -2,11 +2,12 @@
 
 面向中小企业的低代码数据可视化平台：**数据源 → 数据集 → 拖拽大屏 → 发布分享 → 查看端**。
 
-- 后端：Spring Boot 3.3.5 + Java 21 + MyBatis-Plus + Spring Security(JWT)
+- 后端：Spring Boot 3.3.5 + Java 21 + MyBatis-Plus + Spring Security(JWT) + Knife4j
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
-- 数据库：MySQL 8（测试使用 H2 内存库）
+- 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前阶段：**工程脚手架**。已完成登录认证骨架、统一响应/异常、JWT、用户列表、动态数据源测试（PoC），以及前端登录页、主布局、ECharts 示例、路由守卫。业务模块在 `docs/需求与功能规划.md` 中按 P0/P1/P2 规划。
+> 当前进度：**P0 一期**——认证与权限（JWT + RBAC 三角色 + 菜单/按钮权限）、数据源管理（MySQL 连接测试、密码 AES 加密、启停与逻辑删除）、基础设施（统一返回/异常、审计字段、Knife4j 接口文档）。
+> 后续按 `docs/需求与功能规划.md` 推进：数据集管理 → 可视化设计器 → 页面发布/分享 → 查看端 → 系统管理。
 
 ---
 
@@ -14,34 +15,38 @@
 
 ```
 .
-├── AGENTS.md                  协作约定
+├── AGENTS.md                      协作约定
 ├── README.md
 ├── docs/
-│   └── 需求与功能规划.md      功能范围、数据模型、里程碑
-├── backend/                   Spring Boot 后端
+│   ├── 需求与功能规划.md          功能范围、数据模型、里程碑
+│   └── 接口约定-P0一期.md         P0 一期前端/后端接口契约
+├── backend/                       Spring Boot 后端
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/lowcode/viz/
-│       │   ├── common/        统一返回、异常处理
-│       │   ├── config/        MyBatis-Plus、CORS、Security
-│       │   ├── security/      JWT、过滤器、401/403 处理
+│       │   ├── common/            统一返回、分页、异常、AES 加解密、审计基类
+│       │   ├── config/            MyBatis-Plus、CORS、Security、Jackson、OpenAPI、审计填充
+│       │   ├── security/          JWT 过滤器、数据库用户加载、401/403 处理
 │       │   ├── module/
-│       │   │   ├── auth/      登录、当前用户
-│       │   │   ├── system/    用户实体与接口
-│       │   │   └── health/    健康检查
-│       │   └── datasource/    动态数据源连接测试（PoC）
-│       ├── main/resources/    application.yml、db/schema-mysql.sql
-│       └── test/              H2 测试配置与单元测试
-├── frontend/                  Vue 3 前端
+│       │   │   ├── auth/          登录、当前用户、修改密码
+│       │   │   ├── system/        用户、角色、菜单（RBAC）
+│       │   │   └── health/        健康检查
+│       │   └── datasource/        数据源管理与连接测试
+│       ├── main/resources/        application.yml、application-h2.yml、db/*.sql
+│       └── test/                  H2 测试配置与单元/集成测试
+├── frontend/                      Vue 3 前端
 │   ├── src/
-│   │   ├── api/               auth 接口
-│   │   ├── layouts/           主布局
-│   │   ├── router/            路由 + 守卫
-│   │   ├── stores/            Pinia（用户）
-│   │   ├── utils/             request / auth / format
-│   │   └── views/             登录、工作台、占位页、404
-│   └── vite.config.ts         /api 代理到 8080
-└── .tools/                    本地工具链（已 gitignore）
+│   │   ├── api/                   auth / user / role / datasource 接口
+│   │   ├── components/            修改密码弹窗
+│   │   ├── config/                菜单配置
+│   │   ├── layouts/               主布局（侧边菜单按权限过滤）
+│   │   ├── router/                路由 + 登录/权限守卫
+│   │   ├── stores/                Pinia（用户、权限码）
+│   │   ├── types/                 接口类型定义
+│   │   ├── utils/                 request / http / auth / permissions / format
+│   │   └── views/                 登录、工作台、数据源、用户、角色、占位页、404
+│   └── vite.config.ts             /api 代理到 8080
+└── .tools/                        本地工具链（已 gitignore）
 ```
 
 ---
@@ -54,13 +59,13 @@
 | Maven | 3.9+ | 本机：`D:\Low cdvp\.tools\apache-maven-3.9.9`（未加入 PATH） |
 | Node.js | 20+ | 本机：DSH 自带 v24.21.0 |
 | pnpm | 10+ | 本机：DSH 自带 11.28.5 |
-| MySQL | 8.0 | 运行后端需要；仅跑测试不需要 |
+| MySQL | 8.0 | 使用 MySQL 运行后端时需要；H2 演示与跑测试不需要 |
 
 ---
 
 ## 快速开始
 
-### 1. 后端
+### 1. 后端（H2 演示模式，无需安装 MySQL）
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Zulu\zulu-21"
@@ -68,19 +73,31 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test          # 使用 H2，不需要 MySQL
-& $mvn spring-boot:run
+& $mvn test                                    # H2 内存库，53 个用例
+& $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
-默认端口 `8080`。运行前请先创建 MySQL 库并导入 `backend/src/main/resources/db/schema-mysql.sql`：
+> H2 只在 test scope，演示模式必须带 `-Dspring-boot.run.useTestClasspath=true`，否则报 `Cannot load driver class: org.h2.Driver`。
+> 启动时会执行 `backend/src/main/resources/db/schema-h2.sql` 与 `data-h2.sql`，自动建表并写入三个内置账号。
+
+### 2. 后端（MySQL 模式）
+
+先创建数据库并导入表结构与种子数据：
 
 ```sql
 CREATE DATABASE lowcode_viz DEFAULT CHARACTER SET utf8mb4;
 ```
 
-数据源连接信息在 `backend/src/main/resources/application.yml`（默认 root/root）。
+```powershell
+cd backend
+Get-Content .\src\main\resources\db\schema-mysql.sql -Encoding UTF8 | mysql -u root -p lowcode_viz
+& $mvn spring-boot:run
+```
 
-### 2. 前端
+连接信息在 `backend/src/main/resources/application.yml`（默认 `root/root`），端口 `8080`。
+接口文档：http://localhost:8080/doc.html （Knife4j）。
+
+### 3. 前端
 
 ```powershell
 cd frontend
@@ -92,15 +109,17 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 ```
 
 访问 http://localhost:5173 （或 http://127.0.0.1:5173 ），`/api` 已代理到 `http://localhost:8080`。
-后端 CORS 放行 `http://localhost:*` 与 `http://127.0.0.1:*`，因此两种地址都能正常登录。
+后端 CORS 放行 `http://localhost:*` 与 `http://127.0.0.1:*`，两种地址都能正常登录。
 
-### 3. 默认账号
+### 4. 默认账号
 
-| 用户名 | 密码 | 角色 |
-|---|---|---|
-| admin | 123456 | ADMIN |
+| 用户名 | 密码 | 角色 | 可见菜单 |
+|---|---|---|---|
+| admin | 123456 | ADMIN（管理员） | 全部，含系统管理 |
+| designer | 123456 | DESIGNER（报表设计者） | 工作台、数据源（只读+测试）、数据集、页面设计、模板市场 |
+| viewer | 123456 | VIEWER（查看者） | 工作台、页面设计 |
 
-> 脚手架阶段使用内存 demo 用户（`app.demo-user`），后续将切换为数据库用户表 + 角色权限。
+> 账号、角色、菜单与权限码来自 `db/data-h2.sql` / `db/schema-mysql.sql` 种子；密码使用 BCrypt 存储，数据源密码使用 AES 加密存储。
 
 ---
 
@@ -110,12 +129,18 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 16 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 53 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 1 个文件 / 6 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 3 个文件 / 30 个用例通过 |
 
-另做了浏览器端到端冒烟：登录 `admin/123456` → 工作台（统计卡片 + ECharts 柱状图）→ 菜单切换到数据源占位页 → 退出登录 → 未登录访问 `/workbench` 被守卫重定向到 `/login?redirect=/workbench`。
+浏览器端到端验证（H2 演示模式）：
+
+1. admin 登录 → 工作台；侧边菜单含「系统管理」。
+2. 数据源：新建（MySQL，不可达主机）→ 测试连接提示「无法连接到数据库，请检查主机与端口」→ 保存 → 列表测试连接后状态变「异常」并回显延迟 → 编辑 → 停用/启用 → 删除。
+3. 用户管理：列表 3 个种子账号；新建用户（分配「查看者」角色）→ 重置密码 → 用新密码登录成功。
+4. 角色管理：内置角色不可删除（删除按钮禁用）。
+5. 权限校验：viewer 只看到「工作台 / 页面设计」，直接访问 `/system/user` 被守卫重定向回工作台；`GET /api/system/users` 返回 403。designer 无「系统管理」菜单，新建数据源接口返回 403。
 
 ---
 
@@ -127,22 +152,43 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 { "code": 0, "message": "ok", "data": {} }
 ```
 
-- `code=0` 成功；认证失败 HTTP 401、参数错误 HTTP 400、服务端错误 HTTP 500。
+- `code=0` 成功；未认证 HTTP 401、无权限 HTTP 403、参数/业务错误 HTTP 400、服务端错误 HTTP 500。
+- 分页响应：`{ "list": [], "total": 0, "pageNum": 1, "pageSize": 10 }`。
 - 已实现接口：
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | POST | `/api/auth/login` | 公开 | 登录，返回 JWT |
-| GET | `/api/auth/me` | 登录 | 当前用户信息 |
+| GET | `/api/auth/me` | 登录 | 当前用户 + 角色 + 权限码 |
+| PUT | `/api/auth/password` | 登录 | 修改自己的密码 |
 | GET | `/api/health` | 公开 | 健康检查 |
-| GET | `/api/system/users` | ADMIN | 用户列表 |
-| POST | `/api/datasource/test` | 登录 | 动态数据源连接测试 |
+| GET/POST | `/api/system/users` | `system:user:*` | 用户分页 / 新建 |
+| PUT | `/api/system/users/{id}` | `system:user:edit` | 修改资料与角色 |
+| DELETE | `/api/system/users/{id}` | `system:user:remove` | 逻辑删除（禁止删自己） |
+| PUT | `/api/system/users/{id}/password` | `system:user:resetPwd` | 重置密码 |
+| PUT | `/api/system/users/{id}/status` | `system:user:edit` | 启用/停用（禁止禁用自己） |
+| GET | `/api/system/roles` | `system:role:list` | 角色列表 |
+| GET | `/api/system/roles/options` | 登录 | 角色下拉选项 |
+| POST/PUT/DELETE | `/api/system/roles...` | `system:role:*` | 角色增改删（内置角色受保护） |
+| GET/POST | `/api/datasources` | `datasource:*` | 数据源分页 / 新建 |
+| PUT/DELETE | `/api/datasources/{id}` | `datasource:edit/remove` | 修改 / 逻辑删除 |
+| POST | `/api/datasources/test` | `datasource:test` | 临时连接测试（不落库） |
+| POST | `/api/datasources/{id}/test` | `datasource:test` | 测试已保存数据源并回写结果 |
+| PUT | `/api/datasources/{id}/status` | `datasource:edit` | 启用/停用 |
+
+完整字段与权限码见 `docs/接口约定-P0一期.md`。
 
 ---
 
 ## 后续计划
 
-按 `docs/需求与功能规划.md` 的 P0 清单推进：数据源管理 → 数据集管理 → 可视化设计器 → 页面发布/分享 → 查看端 → 系统管理。
+按 `docs/需求与功能规划.md` 的 P0 清单推进：
+
+1. 数据集管理（SQL 数据集、字段解析、参数、预览；Excel 数据集）
+2. 可视化设计器（画布拖拽、组件注册、属性面板、字段绑定、ECharts 渲染）
+3. 页面发布与分享（发布快照、分享链接、二维码、iframe）
+4. 查看端（大屏全屏、定时刷新、筛选联动）
+5. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
 
 ## 协作约定
 

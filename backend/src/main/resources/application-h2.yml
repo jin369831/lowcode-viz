@@ -1,0 +1,31 @@
+# 本地 H2 内存库配置（开发/联调/端到端冒烟专用）
+# 启动方式：mvn spring-boot:run -Dspring-boot.run.profiles=h2
+# 或 java -jar lowcode-viz-backend.jar --spring.profiles.active=h2
+# 每次启动自动执行 db/schema-h2.sql 与 db/data-h2.sql，预置 admin/designer/viewer（密码 123456）
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: "jdbc:h2:mem:lowcode_viz;MODE=MySQL;DB_CLOSE_DELAY=-1"
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema-h2.sql
+      data-locations: classpath:db/data-h2.sql
+
+mybatis-plus:
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+app:
+  jwt:
+    secret: lowcode-viz-h2-jwt-secret-key-at-least-32-bytes
+    expire-minutes: 120
+  crypto:
+    aes-key: lowcode-viz-h2-aes-key

@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import BasicLayout from '@/layouts/BasicLayout.vue'
 import { getToken } from '@/utils/auth'
+import { useUserStore } from '@/stores/user'
 
 // 扩展路由 meta 类型，保证模板 / 守卫中的类型安全
 declare module 'vue-router' {
@@ -9,6 +11,8 @@ declare module 'vue-router' {
     title?: string
     /** 是否需要登录，默认 true */
     requiresAuth?: boolean
+    /** 访问该路由所需的权限码，缺省表示登录即可访问 */
+    permission?: string
   }
 }
 
@@ -32,37 +36,44 @@ const routes: RouteRecordRaw[] = [
         path: 'workbench',
         name: 'workbench',
         component: () => import('@/views/WorkbenchView.vue'),
+        // 工作台对所有已登录用户开放，不加权限码，避免无权限用户被反复重定向
         meta: { title: '工作台' },
       },
       {
         path: 'datasource',
         name: 'datasource',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '数据源' },
+        component: () => import('@/views/DatasourceView.vue'),
+        meta: { title: '数据源管理', permission: 'datasource:list' },
       },
       {
         path: 'dataset',
         name: 'dataset',
         component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '数据集' },
+        meta: { title: '数据集', permission: 'dataset:list' },
       },
       {
-        path: 'designer',
-        name: 'designer',
+        path: 'project',
+        name: 'project',
         component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '页面设计' },
+        meta: { title: '页面管理', permission: 'page:list' },
       },
       {
         path: 'template',
         name: 'template',
         component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '模板市场' },
+        meta: { title: '模板市场', permission: 'template:list' },
       },
       {
         path: 'system/user',
         name: 'systemUser',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '系统用户' },
+        component: () => import('@/views/SystemUserView.vue'),
+        meta: { title: '用户管理', permission: 'system:user:list' },
+      },
+      {
+        path: 'system/role',
+        name: 'systemRole',
+        component: () => import('@/views/SystemRoleView.vue'),
+        meta: { title: '角色管理', permission: 'system:role:list' },
       },
     ],
   },
@@ -84,8 +95,14 @@ const router = createRouter({
   routes,
 })
 
-// 全局前置守卫：登录态校验 + 登录页反向跳转
-router.beforeEach((to) => {
+/**
+ * 全局前置守卫：
+ * 1. 无 token 且非白名单 → /login?redirect=...
+ * 2. 有 token 但内存中没有用户信息（例如刷新页面）→ 拉 /api/auth/me 恢复；失败清 token 跳登录
+ * 3. 已登录访问 /login → /workbench
+ * 4. 路由声明了 permission 但用户无权限 → 提示并回工作台
+ */
+router.beforeEach(async (to) => {
   const title = to.meta.title
   document.title = title ? `${title} - 低代码平台` : '低代码平台'
 
@@ -93,13 +110,30 @@ router.beforeEach((to) => {
   const isPublic = WHITE_LIST.includes(to.path) || to.meta.requiresAuth === false
   const token = getToken()
 
-  if (!token && !isPublic) {
-    // 未登录：记录来源地址，登录成功后回跳
-    return { path: '/login', query: { redirect: to.fullPath } }
+  if (!token) {
+    return isPublic ? true : { path: '/login', query: { redirect: to.fullPath } }
   }
 
   // 已登录访问登录页：直接进入工作台
-  if (token && to.path === '/login') {
+  if (to.path === '/login') {
+    return { path: '/workbench' }
+  }
+
+  const userStore = useUserStore()
+
+  // 登录后首次进入 / 刷新页面：拉取用户信息（含 permissions）
+  if (!userStore.userInfo) {
+    try {
+      await userStore.fetchMe()
+    } catch {
+      userStore.logout()
+      return { path: '/login', query: { redirect: to.fullPath } }
+    }
+  }
+
+  const permission = to.meta.permission
+  if (permission && !userStore.can(permission)) {
+    ElMessage.warning('无权限访问该页面，已返回工作台')
     return { path: '/workbench' }
   }
 

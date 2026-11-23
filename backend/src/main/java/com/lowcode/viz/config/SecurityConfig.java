@@ -37,9 +37,8 @@ public class SecurityConfig {
     }
 
     /**
-     * 用户加载服务见 {@link com.lowcode.viz.security.DemoUserDetailsService}：
-     * 脚手架阶段返回内存 demo 用户（application.yml 的 app.demo-user，默认 admin/123456）。
-     * <p>TODO 后续改为从 sys_user 表加载用户与角色。</p>
+     * 用户加载服务见 {@link com.lowcode.viz.security.DbUserDetailsService}：
+     * 从 sys_user / sys_user_role / sys_role_menu 加载用户、角色与权限码。
      */
 
     /** 暴露 AuthenticationManager，供 AuthService 执行账号密码认证 */
@@ -69,7 +68,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         // 登录、健康检查、接口文档等公开接口
                         .requestMatchers("/api/auth/login", "/api/health", "/actuator/health",
-                                "/doc.html", "/swagger-ui/**", "/v3/api-docs/**", "/error")
+                                "/doc.html", "/webjars/**", "/favicon.ico",
+                                "/swagger-ui/**", "/v3/api-docs/**", "/error")
                         .permitAll()
                         .anyRequest().authenticated())
                 // 认证 / 授权失败统一返回 JSON

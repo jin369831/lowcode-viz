@@ -1,0 +1,106 @@
+-- ============================================================
+-- P0 一期测试库脚本（H2，MySQL 兼容模式）
+-- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
+-- ============================================================
+
+DROP TABLE IF EXISTS sys_role_menu;
+DROP TABLE IF EXISTS sys_user_role;
+DROP TABLE IF EXISTS sys_menu;
+DROP TABLE IF EXISTS sys_role;
+DROP TABLE IF EXISTS sys_user;
+DROP TABLE IF EXISTS ds_datasource;
+
+CREATE TABLE sys_user
+(
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username        VARCHAR(64)  NOT NULL,
+    password        VARCHAR(128) NOT NULL,
+    nickname        VARCHAR(64)  DEFAULT NULL,
+    email           VARCHAR(128) DEFAULT NULL,
+    phone           VARCHAR(32)  DEFAULT NULL,
+    avatar          VARCHAR(255) DEFAULT NULL,
+    status          TINYINT      NOT NULL DEFAULT 1,
+    last_login_time TIMESTAMP    DEFAULT NULL,
+    deleted         TINYINT      NOT NULL DEFAULT 0,
+    create_by       VARCHAR(64)  DEFAULT NULL,
+    create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by       VARCHAR(64)  DEFAULT NULL,
+    update_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_user_username UNIQUE (username)
+);
+
+CREATE TABLE sys_role
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code        VARCHAR(64)  NOT NULL,
+    name        VARCHAR(64)  NOT NULL,
+    description VARCHAR(255) DEFAULT NULL,
+    builtin     TINYINT      NOT NULL DEFAULT 0,
+    status      TINYINT      NOT NULL DEFAULT 1,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_role_code UNIQUE (code)
+);
+
+CREATE TABLE sys_user_role
+(
+    id      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    role_id BIGINT NOT NULL,
+    CONSTRAINT uk_sys_user_role UNIQUE (user_id, role_id)
+);
+
+CREATE TABLE sys_menu
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    parent_id   BIGINT       NOT NULL DEFAULT 0,
+    name        VARCHAR(64)  NOT NULL,
+    type        CHAR(1)      NOT NULL DEFAULT 'C',
+    path        VARCHAR(255) DEFAULT NULL,
+    component   VARCHAR(255) DEFAULT NULL,
+    perms       VARCHAR(128) DEFAULT NULL,
+    icon        VARCHAR(64)  DEFAULT NULL,
+    sort        INT          NOT NULL DEFAULT 0,
+    visible     TINYINT      NOT NULL DEFAULT 1,
+    status      TINYINT      NOT NULL DEFAULT 1,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE sys_role_menu
+(
+    id      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    role_id BIGINT NOT NULL,
+    menu_id BIGINT NOT NULL,
+    CONSTRAINT uk_sys_role_menu UNIQUE (role_id, menu_id)
+);
+
+CREATE TABLE ds_datasource
+(
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name            VARCHAR(64)  NOT NULL,
+    type            VARCHAR(32)  NOT NULL DEFAULT 'MYSQL',
+    host            VARCHAR(128) NOT NULL,
+    port            INT          NOT NULL,
+    database_name   VARCHAR(128) NOT NULL,
+    username        VARCHAR(128) NOT NULL,
+    password_cipher VARCHAR(512) DEFAULT NULL,
+    pool_max        INT          NOT NULL DEFAULT 10,
+    pool_timeout    INT          NOT NULL DEFAULT 30,
+    status          TINYINT      NOT NULL DEFAULT 1,
+    remark          VARCHAR(255) DEFAULT NULL,
+    last_check_time TIMESTAMP    DEFAULT NULL,
+    last_check_ok   TINYINT      DEFAULT NULL,
+    deleted         TINYINT      NOT NULL DEFAULT 0,
+    create_by       VARCHAR(64)  DEFAULT NULL,
+    create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by       VARCHAR(64)  DEFAULT NULL,
+    update_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
