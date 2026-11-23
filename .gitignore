@@ -1,0 +1,18 @@
+# Agent / tooling
+.memsearch/
+.idea/
+.vscode/
+*.log
+
+# Java / Maven
+target/
+*.class
+
+# Node
+node_modules/
+dist/
+*.local
+
+# OS
+.DS_Store
+Thumbs.db
