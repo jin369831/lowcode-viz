@@ -1,0 +1,14 @@
+# pnpm 11 起不再读取 package.json 中的 "pnpm" 字段，依赖构建脚本策略统一放在这里。
+#
+# 说明：本机 PATH 中没有 node，依赖的 postinstall 会以裸 `node` 调用而失败，
+# 因此忽略下面这些依赖的构建脚本（均为可选项）：
+#   - esbuild：二进制由可选依赖 @esbuild/win32-x64 提供，postinstall 只是自检，跳过不影响打包；
+#   - vue-demi：postinstall 仅用于按 Vue 版本切换产物，Vue 3 下默认产物即为所需。
+# 若在 node 已加入 PATH 的机器上开发，可删除 ignoredBuiltDependencies 后重新 install，
+# 让这些脚本正常执行。
+ignoredBuiltDependencies:
+  - esbuild
+  - vue-demi
+
+# 依赖构建脚本缺失时只给出告警，不中断安装
+strictDepBuilds: false

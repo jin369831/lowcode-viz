@@ -1,0 +1,64 @@
+/* 基础样式：重置 + 布局变量 */
+:root {
+  --app-aside-width: 210px;
+  --app-header-height: 56px;
+  --app-content-padding: 16px;
+  --app-bg: #f5f7fa;
+  --app-border: #e4e7ed;
+  --app-aside-bg: #ffffff;
+  --app-primary: #409eff;
+  --app-text: #303133;
+  --app-text-secondary: #909399;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', Arial, sans-serif;
+  font-size: 14px;
+  color: var(--app-text);
+  background-color: var(--app-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--app-primary);
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+}
