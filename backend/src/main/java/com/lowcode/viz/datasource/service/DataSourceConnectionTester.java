@@ -28,9 +28,16 @@ public class DataSourceConnectionTester {
     /** 连接超时（秒） */
     public static final int LOGIN_TIMEOUT_SECONDS = 5;
 
+    /** 支持的数据库类型 */
+    public static final String TYPE_MYSQL = "MYSQL";
+
+    public static final String TYPE_H2 = "H2";
+
     private static final String MYSQL_URL_TEMPLATE =
             "jdbc:mysql://%s:%d/%s?useSSL=false&characterEncoding=utf8"
                     + "&serverTimezone=Asia/Shanghai&connectTimeout=%d";
+
+    private static final String H2_URL_TEMPLATE = "jdbc:h2:mem:%s;MODE=MySQL;DB_CLOSE_DELAY=-1";
 
     /**
      * 拼接 MySQL JDBC URL（仅支持 MYSQL，类型校验在 Service 层完成）。
@@ -40,11 +47,44 @@ public class DataSourceConnectionTester {
     }
 
     /**
+     * 拼接 H2 内存库 JDBC URL（演示/测试用，进程退出即销毁）。
+     */
+    public String buildH2Url(String databaseName) {
+        return String.format(H2_URL_TEMPLATE, databaseName);
+    }
+
+    /**
+     * 按数据源类型拼接 JDBC URL。
+     */
+    public String buildUrl(String type, String host, Integer port, String databaseName) {
+        return TYPE_H2.equalsIgnoreCase(type)
+                ? buildH2Url(databaseName)
+                : buildMysqlUrl(host, port, databaseName);
+    }
+
+    /**
      * 按主机/端口/库名测试 MySQL 连接。
      */
     public DataSourceTestVO testMysql(String host, Integer port, String databaseName,
                                       String username, String password) {
         return testByUrl(buildMysqlUrl(host, port, databaseName), username, password);
+    }
+
+    /**
+     * 按库名测试 H2 内存库连接（仅演示/测试用）。
+     * <p>H2 不区分用户，用户名留空时使用默认的 sa，避免空用户名建连失败。</p>
+     */
+    public DataSourceTestVO testH2(String databaseName, String username, String password) {
+        String user = (username == null || username.isBlank()) ? "sa" : username.trim();
+        return testByUrl(buildH2Url(databaseName), user, password == null ? "" : password);
+    }
+
+    /**
+     * 按数据源类型测试连接。
+     */
+    public DataSourceTestVO testByType(String type, String host, Integer port, String databaseName,
+                                       String username, String password) {
+        return testByUrl(buildUrl(type, host, port, databaseName), username, password);
     }
 
     /**
@@ -77,7 +117,7 @@ public class DataSourceConnectionTester {
     }
 
     /** 将底层异常转换为前端可直接展示的中文提示 */
-    private String friendlyMessage(SQLException e) {
+    public String friendlyMessage(SQLException e) {
         String message = e.getMessage() == null ? "" : e.getMessage();
         String lower = message.toLowerCase();
         if (hasCause(e, UnknownHostException.class)) {

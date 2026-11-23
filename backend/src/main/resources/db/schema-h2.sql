@@ -3,6 +3,9 @@
 -- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
 -- ============================================================
 
+DROP TABLE IF EXISTS ds_dataset_param;
+DROP TABLE IF EXISTS ds_dataset_field;
+DROP TABLE IF EXISTS ds_dataset;
 DROP TABLE IF EXISTS sys_role_menu;
 DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_menu;
@@ -102,5 +105,47 @@ CREATE TABLE ds_datasource
     create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_by       VARCHAR(64)  DEFAULT NULL,
     update_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- P0 二期：数据集（SQL 数据集，字段与参数整体重建）
+CREATE TABLE ds_dataset
+(
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(64)  NOT NULL,
+    datasource_id BIGINT       NOT NULL,
+    sql_text      TEXT,
+    description   VARCHAR(255) DEFAULT NULL,
+    status        TINYINT      NOT NULL DEFAULT 1,
+    deleted       TINYINT      NOT NULL DEFAULT 0,
+    create_by     VARCHAR(64)  DEFAULT NULL,
+    create_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by     VARCHAR(64)  DEFAULT NULL,
+    update_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE ds_dataset_field
+(
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dataset_id   BIGINT      NOT NULL,
+    column_name  VARCHAR(64) NOT NULL,
+    column_label VARCHAR(64) DEFAULT NULL,
+    data_type    VARCHAR(32) DEFAULT NULL,
+    field_role   VARCHAR(16) DEFAULT NULL,
+    format       VARCHAR(32) DEFAULT NULL,
+    sort_no      INT         NOT NULL DEFAULT 0,
+    deleted      TINYINT     NOT NULL DEFAULT 0
+);
+
+CREATE TABLE ds_dataset_param
+(
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dataset_id    BIGINT      NOT NULL,
+    param_name    VARCHAR(64) NOT NULL,
+    param_label   VARCHAR(64) DEFAULT NULL,
+    param_type    VARCHAR(16) DEFAULT NULL,
+    default_value VARCHAR(255) DEFAULT NULL,
+    required      TINYINT     NOT NULL DEFAULT 0,
+    sort_no       INT         NOT NULL DEFAULT 0,
+    deleted       TINYINT     NOT NULL DEFAULT 0
 );
 

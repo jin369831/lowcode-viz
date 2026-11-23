@@ -16,21 +16,21 @@ import lombok.Setter;
 @Schema(description = "数据源连接测试请求")
 public class DataSourceTestRequest {
 
-    @Schema(description = "类型，当前仅支持 MYSQL", example = "MYSQL")
+    @Schema(description = "类型，支持 MYSQL / H2（H2 为内存库，仅演示测试用）", example = "MYSQL")
     private String type;
 
-    @NotBlank(message = "主机不能为空")
+    @Schema(description = "主机；H2 类型可留空")
     private String host;
 
-    @NotNull(message = "端口不能为空")
-    @Min(value = 1, message = "端口范围 1-65535")
-    @Max(value = 65535, message = "端口范围 1-65535")
+    @Schema(description = "端口；H2 类型可留空")
+    @Min(value = 0, message = "端口范围 0-65535")
+    @Max(value = 65535, message = "端口范围 0-65535")
     private Integer port;
 
     @NotBlank(message = "数据库名不能为空")
     private String databaseName;
 
-    @NotBlank(message = "用户名不能为空")
+    @Schema(description = "用户名；H2 类型可留空（默认 sa）")
     private String username;
 
     @Schema(description = "密码")

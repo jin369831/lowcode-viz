@@ -9,6 +9,7 @@
   --app-primary: #409eff;
   --app-text: #303133;
   --app-text-secondary: #909399;
+  --app-font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, Menlo, monospace;
 }
 
 * {

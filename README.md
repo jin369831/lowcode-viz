@@ -6,8 +6,8 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 一期**——认证与权限（JWT + RBAC 三角色 + 菜单/按钮权限）、数据源管理（MySQL 连接测试、密码 AES 加密、启停与逻辑删除）、基础设施（统一返回/异常、审计字段、Knife4j 接口文档）。
-> 后续按 `docs/需求与功能规划.md` 推进：数据集管理 → 可视化设计器 → 页面发布/分享 → 查看端 → 系统管理。
+> 当前进度：**P0 二期**——一期（认证与权限、数据源管理、基础设施）+ 二期（数据集管理：SQL 数据集在线编辑、参数占位、字段解析、200 行预览、只读 SQL 安全校验、H2/MySQL 数据源）。
+> 后续按 `docs/需求与功能规划.md` 推进：可视化设计器 → 页面发布/分享 → 查看端 → 系统管理。
 
 ---
 
@@ -19,7 +19,9 @@
 ├── README.md
 ├── docs/
 │   ├── 需求与功能规划.md          功能范围、数据模型、里程碑
-│   └── 接口约定-P0一期.md         P0 一期前端/后端接口契约
+│   ├── 接口约定-P0一期.md         P0 一期前端/后端接口契约
+│   ├── 接口约定-P0二期.md         P0 二期（数据集）接口契约
+│   └── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
 ├── backend/                       Spring Boot 后端
 │   ├── pom.xml
 │   └── src/
@@ -29,6 +31,7 @@
 │       │   ├── security/          JWT 过滤器、数据库用户加载、401/403 处理
 │       │   ├── module/
 │       │   │   ├── auth/          登录、当前用户、修改密码
+│       │   │   ├── dataset/       数据集（SQL 校验、预览、字段/参数）
 │       │   │   ├── system/        用户、角色、菜单（RBAC）
 │       │   │   └── health/        健康检查
 │       │   └── datasource/        数据源管理与连接测试
@@ -36,15 +39,15 @@
 │       └── test/                  H2 测试配置与单元/集成测试
 ├── frontend/                      Vue 3 前端
 │   ├── src/
-│   │   ├── api/                   auth / user / role / datasource 接口
+│   │   ├── api/                   auth / user / role / datasource / dataset 接口
 │   │   ├── components/            修改密码弹窗
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
 │   │   ├── stores/                Pinia（用户、权限码）
 │   │   ├── types/                 接口类型定义
-│   │   ├── utils/                 request / http / auth / permissions / format
-│   │   └── views/                 登录、工作台、数据源、用户、角色、占位页、404
+│   │   ├── utils/                 request / http / auth / permissions / dataset / format
+│   │   └── views/                 登录、工作台、数据源、数据集列表与编辑、用户、角色、占位页、404
 │   └── vite.config.ts             /api 代理到 8080
 └── .tools/                        本地工具链（已 gitignore）
 ```
@@ -73,7 +76,7 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test                                    # H2 内存库，53 个用例
+& $mvn test                                    # H2 内存库，78 个用例
 & $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
@@ -120,6 +123,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | viewer | 123456 | VIEWER（查看者） | 工作台、页面设计 |
 
 > 账号、角色、菜单与权限码来自 `db/data-h2.sql` / `db/schema-mysql.sql` 种子；密码使用 BCrypt 存储，数据源密码使用 AES 加密存储。
+> 数据集演示：先用「演示H2库」（类型选 H2、数据库名 demo、密码 sa）体验完整链路；本机没有 MySQL 时，H2 数据源可零依赖演示。
 
 ---
 
@@ -129,10 +133,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 53 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 78 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 3 个文件 / 30 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 4 个文件 / 70 个用例通过 |
 
 浏览器端到端验证（H2 演示模式）：
 
@@ -141,6 +145,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 3. 用户管理：列表 3 个种子账号；新建用户（分配「查看者」角色）→ 重置密码 → 用新密码登录成功。
 4. 角色管理：内置角色不可删除（删除按钮禁用）。
 5. 权限校验：viewer 只看到「工作台 / 页面设计」，直接访问 `/system/user` 被守卫重定向回工作台；`GET /api/system/users` 返回 403。designer 无「系统管理」菜单，新建数据源接口返回 403。
+6. 数据集：新建 H2 数据源「演示H2库」→ 测试连接成功（H2 2.2.224）→ 新建 SQL 数据集（`select '华东' as region, 120 as amount union all …`）→ 预览 3 行并自动生成字段（REGION 维度 / AMOUNT 指标）→ 保存 → 编辑（已保存预览、改名、更新时间刷新）→ 停用/启用；非法 SQL `delete from sys_user` 预览返回「SQL 校验失败：仅允许单条 SELECT 或 WITH 查询」。
 
 ---
 
@@ -175,8 +180,21 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | POST | `/api/datasources/test` | `datasource:test` | 临时连接测试（不落库） |
 | POST | `/api/datasources/{id}/test` | `datasource:test` | 测试已保存数据源并回写结果 |
 | PUT | `/api/datasources/{id}/status` | `datasource:edit` | 启用/停用 |
+| GET/POST | `/api/datasets` | `dataset:list/add` | 数据集分页 / 新建 |
+| GET/PUT/DELETE | `/api/datasets/{id}` | `dataset:list/edit/remove` | 详情 / 修改（字段与参数整体覆盖）/ 逻辑删除 |
+| PUT | `/api/datasets/{id}/status` | `dataset:edit` | 启用/停用 |
+| POST | `/api/datasets/preview` | `dataset:add` | 预览未保存的 SQL（参数占位 `:name`） |
+| POST | `/api/datasets/{id}/preview` | `dataset:list` | 预览已保存数据集 |
+| GET | `/api/datasets/options` | 登录 | 数据集下拉选项 |
 
-完整字段与权限码见 `docs/接口约定-P0一期.md`。
+完整字段与权限码见 `docs/接口约定-P0一期.md`、`docs/接口约定-P0二期.md`。
+
+### 数据集 SQL 安全规则
+
+- 仅允许单条 `SELECT` / `WITH` 查询；拦截 `INSERT/UPDATE/DELETE/DROP/ALTER/TRUNCATE/GRANT/REVOKE/MERGE/CALL/EXEC/LOAD_FILE/SLEEP/BENCHMARK` 等关键字与 `/*!` 可执行注释；
+- 校验前先屏蔽字符串与注释，避免把字符串字面量误判为关键字；
+- 参数使用 `:name` 占位，按 `STRING/NUMBER/DATE` 类型绑定，必填参数缺失返回 400；
+- 查询超时 15 秒、最多返回 200 行（连接池超时单位：秒，默认 30，取值 1–600）。
 
 ---
 
@@ -184,11 +202,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 按 `docs/需求与功能规划.md` 的 P0 清单推进：
 
-1. 数据集管理（SQL 数据集、字段解析、参数、预览；Excel 数据集）
-2. 可视化设计器（画布拖拽、组件注册、属性面板、字段绑定、ECharts 渲染）
-3. 页面发布与分享（发布快照、分享链接、二维码、iframe）
-4. 查看端（大屏全屏、定时刷新、筛选联动）
-5. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
+1. 可视化设计器（画布拖拽、组件注册、属性面板、字段绑定、ECharts 渲染）—— 契约见 `docs/接口约定-P0三期.md`
+2. 页面发布与分享（发布快照、分享链接、二维码、iframe）
+3. 查看端（大屏全屏、定时刷新、筛选联动）
+4. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
 
 ## 协作约定
 

@@ -124,21 +124,56 @@ const form = reactive<DataSourceForm>({
   remark: '',
 })
 
+/** H2 为内存库：主机/端口/用户名不参与连接，表单校验相应放宽 */
+const isH2 = computed(() => form.type === 'H2')
+
 const rules: FormRules = {
   name: [{ required: true, message: '请输入数据源名称', trigger: 'blur' }],
-  host: [{ required: true, message: '请输入主机地址', trigger: 'blur' }],
-  port: [
-    { required: true, message: '请输入端口', trigger: 'change' },
+  host: [
     {
-      type: 'number',
-      min: 1,
-      max: 65535,
-      message: '端口范围为 1-65535',
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+        if (!isH2.value && !String(value ?? '').trim()) {
+          callback(new Error('请输入主机地址'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+  port: [
+    {
+      validator: (_rule: unknown, value: number, callback: (error?: Error) => void) => {
+        if (isH2.value) {
+          callback()
+          return
+        }
+        if (value === undefined || value === null) {
+          callback(new Error('请输入端口'))
+          return
+        }
+        if (value < 1 || value > 65535) {
+          callback(new Error('端口范围为 1-65535'))
+          return
+        }
+        callback()
+      },
       trigger: 'change',
     },
   ],
   databaseName: [{ required: true, message: '请输入数据库名', trigger: 'blur' }],
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  username: [
+    {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+        if (!isH2.value && !String(value ?? '').trim()) {
+          callback(new Error('请输入用户名'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
   password: [
     {
       // 新建必填；编辑留空表示不修改
@@ -239,12 +274,10 @@ function buildPayload(): DataSourcePayload | null {
 /** 组装临时连接测试入参（只含连接参数，不含连接池等保存项） */
 function buildTestPayload(): DataSourceTestPayload | null {
   const port = form.port
-  if (
-    port === undefined ||
-    !form.host.trim() ||
-    !form.databaseName.trim() ||
-    !form.username.trim()
-  ) {
+  if (port === undefined || !form.databaseName.trim()) {
+    return null
+  }
+  if (!isH2.value && (!form.host.trim() || !form.username.trim())) {
     return null
   }
   return {
@@ -557,7 +590,12 @@ onMounted(() => {
             <el-form-item label="类型" prop="type">
               <el-select v-model="form.type" style="width: 100%">
                 <el-option label="MySQL" value="MYSQL" />
+                <el-option label="H2（演示用）" value="H2" />
               </el-select>
+              <div v-if="form.type === 'H2'" class="page__hint">
+                H2 为本机内存库，仅用于演示与自动化测试：连接只使用「数据库名」，
+                主机/端口/用户名不参与连接。
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -736,5 +774,12 @@ onMounted(() => {
 
 .page__test-alert {
   margin-top: 4px;
+}
+
+.page__hint {
+  margin-top: 4px;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

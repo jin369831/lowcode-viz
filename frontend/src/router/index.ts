@@ -48,8 +48,15 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'dataset',
         name: 'dataset',
-        component: () => import('@/views/PlaceholderView.vue'),
+        component: () => import('@/views/DatasetView.vue'),
         meta: { title: '数据集', permission: 'dataset:list' },
+      },
+      {
+        // id 为 new 表示新建
+        path: 'dataset/:id/edit',
+        name: 'datasetEdit',
+        component: () => import('@/views/DatasetEditView.vue'),
+        meta: { title: '数据集编辑', permission: 'dataset:list' },
       },
       {
         path: 'project',

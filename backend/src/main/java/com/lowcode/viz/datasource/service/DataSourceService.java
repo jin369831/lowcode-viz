@@ -17,12 +17,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 数据源服务：CRUD、连接测试、启停。
  * <p>密码使用 AES 加密后存 password_cipher；对外 VO 只暴露 hasPassword。</p>
+ * <p>支持 MySQL 与 H2（内存库，仅演示/测试用）两类数据源。</p>
  */
 @Slf4j
 @Service
@@ -30,7 +37,13 @@ import java.util.List;
 public class DataSourceService {
 
     /** 当前支持的数据源类型 */
-    public static final String TYPE_MYSQL = "MYSQL";
+    public static final String TYPE_MYSQL = DataSourceConnectionTester.TYPE_MYSQL;
+
+    public static final String TYPE_H2 = DataSourceConnectionTester.TYPE_H2;
+
+    private static final String DEFAULT_H2_HOST = "localhost";
+
+    private static final Integer DEFAULT_H2_PORT = 0;
 
     private static final long DEFAULT_PAGE_SIZE = 10L;
 
@@ -75,11 +88,11 @@ public class DataSourceService {
     @Transactional(rollbackFor = Exception.class)
     public DataSourceVO create(DataSourceSaveRequest request) {
         String type = normalizeType(request.getType());
+        requireUsernameIfMysql(type, request.getUsername());
         DsDatasource entity = new DsDatasource();
         entity.setName(request.getName());
         entity.setType(type);
-        entity.setHost(request.getHost());
-        entity.setPort(request.getPort());
+        applyAddress(entity, type, request.getHost(), request.getPort(), request.getDatabaseName());
         entity.setDatabaseName(request.getDatabaseName());
         entity.setUsername(request.getUsername());
         entity.setPasswordCipher(StringUtils.hasText(request.getPassword())
@@ -98,10 +111,11 @@ public class DataSourceService {
     @Transactional(rollbackFor = Exception.class)
     public DataSourceVO update(Long id, DataSourceSaveRequest request) {
         DsDatasource entity = requireDatasource(id);
+        String type = normalizeType(request.getType());
+        requireUsernameIfMysql(type, request.getUsername());
         entity.setName(request.getName());
-        entity.setType(normalizeType(request.getType()));
-        entity.setHost(request.getHost());
-        entity.setPort(request.getPort());
+        entity.setType(type);
+        applyAddress(entity, type, request.getHost(), request.getPort(), request.getDatabaseName());
         entity.setDatabaseName(request.getDatabaseName());
         entity.setUsername(request.getUsername());
         if (StringUtils.hasText(request.getPassword())) {
@@ -130,7 +144,14 @@ public class DataSourceService {
 
     /** 临时连接测试：不落库 */
     public DataSourceTestVO testTemporary(DataSourceTestRequest request) {
-        requireMysqlType(request.getType());
+        String type = normalizeType(request.getType());
+        if (TYPE_H2.equals(type)) {
+            return connectionTester.testH2(request.getDatabaseName(), request.getUsername(), request.getPassword());
+        }
+        requireMysqlAddress(request.getHost(), request.getPort());
+        if (!StringUtils.hasText(request.getUsername())) {
+            throw new BusinessException("用户名不能为空");
+        }
         return connectionTester.testMysql(request.getHost(), request.getPort(),
                 request.getDatabaseName(), request.getUsername(), request.getPassword());
     }
@@ -138,9 +159,8 @@ public class DataSourceService {
     /** 已保存数据源的连接测试：回写最近测试时间与结果 */
     public DataSourceTestVO testById(Long id) {
         DsDatasource entity = requireDatasource(id);
-        requireMysqlType(entity.getType());
         String password = aesUtil.decrypt(entity.getPasswordCipher());
-        DataSourceTestVO result = connectionTester.testMysql(entity.getHost(), entity.getPort(),
+        DataSourceTestVO result = connectionTester.testByType(entity.getType(), entity.getHost(), entity.getPort(),
                 entity.getDatabaseName(), entity.getUsername(), password);
 
         DsDatasource update = new DsDatasource();
@@ -169,18 +189,78 @@ public class DataSourceService {
         return entity;
     }
 
-    /** 类型归一化：缺省按 MYSQL，非 MYSQL 直接拒绝 */
+    /** MySQL 必须显式填写用户名；H2 内存库不校验 */
+    private void requireUsernameIfMysql(String type, String username) {
+        if (!TYPE_H2.equals(type) && !StringUtils.hasText(username)) {
+            throw new BusinessException("用户名不能为空");
+        }
+    }
+
+    /** 类型归一化：缺省按 MYSQL，仅允许 MYSQL / H2 */
     private String normalizeType(String type) {
         String normalized = StringUtils.hasText(type) ? type.trim().toUpperCase() : TYPE_MYSQL;
-        requireMysqlType(normalized);
+        if (!TYPE_MYSQL.equals(normalized) && !TYPE_H2.equals(normalized)) {
+            throw new BusinessException("暂不支持的数据源类型：" + type);
+        }
         return normalized;
     }
 
-    private void requireMysqlType(String type) {
-        String normalized = StringUtils.hasText(type) ? type.trim().toUpperCase() : TYPE_MYSQL;
-        if (!TYPE_MYSQL.equals(normalized)) {
-            throw new BusinessException("暂不支持的数据源类型：" + type);
+    /** 按类型写入地址信息：H2 使用默认主机/端口，MySQL 必须显式填写 */
+    private void applyAddress(DsDatasource entity, String type, String host, Integer port, String databaseName) {
+        if (TYPE_H2.equals(type)) {
+            entity.setHost(StringUtils.hasText(host) ? host : DEFAULT_H2_HOST);
+            entity.setPort(port == null ? DEFAULT_H2_PORT : port);
+        } else {
+            requireMysqlAddress(host, port);
+            entity.setHost(host);
+            entity.setPort(port);
         }
+        entity.setDatabaseName(databaseName);
+    }
+
+    private void requireMysqlAddress(String host, Integer port) {
+        if (!StringUtils.hasText(host)) {
+            throw new BusinessException("MySQL 数据源必须填写主机地址");
+        }
+        if (port == null || port < 1 || port > 65535) {
+            throw new BusinessException("MySQL 数据源端口必须在 1-65535 之间");
+        }
+    }
+
+    /**
+     * 打开数据源连接，供数据集预览等场景使用；调用方负责关闭。
+     * <p>连接失败统一转换为业务异常，错误信息不含密码。</p>
+     */
+    public Connection openConnection(Long datasourceId) {
+        DsDatasource entity = requireDatasource(datasourceId);
+        if (entity.getStatus() == null || entity.getStatus() != 1) {
+            throw new BusinessException("数据源已停用，无法使用");
+        }
+        String password = StringUtils.hasText(entity.getPasswordCipher())
+                ? aesUtil.decrypt(entity.getPasswordCipher()) : "";
+        String url = connectionTester.buildUrl(entity.getType(), entity.getHost(), entity.getPort(),
+                entity.getDatabaseName());
+        try {
+            DriverManager.setLoginTimeout(DataSourceConnectionTester.LOGIN_TIMEOUT_SECONDS);
+            return DriverManager.getConnection(url, entity.getUsername(), password);
+        } catch (SQLException e) {
+            log.warn("打开数据源连接失败: id={}, url={}, error={}", datasourceId, url, e.getMessage());
+            throw new BusinessException("数据源连接失败：" + connectionTester.friendlyMessage(e));
+        }
+    }
+
+    /** 校验数据源存在（未逻辑删除） */
+    public void assertExists(Long datasourceId) {
+        requireDatasource(datasourceId);
+    }
+
+    /** 批量获取数据源名称：id → name，用于列表展示 */
+    public Map<Long, String> nameMap(Collection<Long> datasourceIds) {
+        if (datasourceIds == null || datasourceIds.isEmpty()) {
+            return Map.of();
+        }
+        List<DsDatasource> list = datasourceMapper.selectBatchIds(datasourceIds);
+        return list.stream().collect(Collectors.toMap(DsDatasource::getId, DsDatasource::getName, (a, b) -> a));
     }
 
     private DataSourceVO toVO(DsDatasource entity) {

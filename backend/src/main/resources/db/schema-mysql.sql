@@ -133,6 +133,56 @@ CREATE TABLE IF NOT EXISTS `ds_datasource`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='数据源表';
 
+-- ------------------------------------------------------------
+-- 数据集（P0 二期）：SQL 数据集，字段/参数由后端整体重建
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `ds_dataset`
+(
+    `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `name`          VARCHAR(64)  NOT NULL COMMENT '数据集名称',
+    `datasource_id` BIGINT       NOT NULL COMMENT '关联数据源 id',
+    `sql_text`      TEXT COMMENT '只读 SQL（单条 SELECT/WITH）',
+    `description`   VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `status`        TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `deleted`       TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`     VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`     VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='数据集表';
+
+CREATE TABLE IF NOT EXISTS `ds_dataset_field`
+(
+    `id`           BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dataset_id`   BIGINT      NOT NULL COMMENT '数据集 id',
+    `column_name`  VARCHAR(64) NOT NULL COMMENT 'SQL 结果列名',
+    `column_label` VARCHAR(64) DEFAULT NULL COMMENT '展示名，默认同 column_name',
+    `data_type`    VARCHAR(32) DEFAULT NULL COMMENT 'string/number/date/boolean',
+    `field_role`   VARCHAR(16) DEFAULT NULL COMMENT 'DIMENSION 维度 / MEASURE 指标',
+    `format`       VARCHAR(32) DEFAULT NULL COMMENT '格式化：number/percent/date/datetime',
+    `sort_no`      INT         NOT NULL DEFAULT 0 COMMENT '顺序',
+    `deleted`      TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='数据集字段元数据表';
+
+CREATE TABLE IF NOT EXISTS `ds_dataset_param`
+(
+    `id`            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dataset_id`    BIGINT      NOT NULL COMMENT '数据集 id',
+    `param_name`    VARCHAR(64) NOT NULL COMMENT '参数名，:name 占位，字母数字下划线',
+    `param_label`   VARCHAR(64) DEFAULT NULL COMMENT '展示名',
+    `param_type`    VARCHAR(16) DEFAULT NULL COMMENT 'STRING/NUMBER/DATE',
+    `default_value` VARCHAR(255) DEFAULT NULL COMMENT '默认值',
+    `required`      TINYINT     NOT NULL DEFAULT 0 COMMENT '是否必填：1-是，0-否',
+    `sort_no`       INT         NOT NULL DEFAULT 0 COMMENT '顺序',
+    `deleted`       TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='数据集参数表';
+
 -- ============================================================
 -- 种子数据
 -- 密码明文均为 123456（BCrypt 哈希见下）；生产环境请替换
