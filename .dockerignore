@@ -1,0 +1,14 @@
+# 仅保留镜像构建需要的产物：后端 jar、前端 dist、部署配置
+.git
+.gitignore
+.tools
+.idea
+.vscode
+**/node_modules
+frontend/src
+frontend/tests
+backend/src
+docs
+*.md
+!README.md
+.dsh-office-*

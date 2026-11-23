@@ -6,8 +6,8 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 五期**——一期（认证与权限、数据源、基础设施）、二期（数据集管理）、三期（可视化设计器）、四期（发布快照与版本、分享链接、公开查看端与大屏）、五期（登录/操作日志、字典、参数配置、角色-菜单授权）。
-> 后续按 `docs/需求与功能规划.md` 推进：模板市场与复用 → 导出/统计 → 部署与测试。
+> 当前进度：**P0 八模块全部交付**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
+> 后续按 `docs/需求与功能规划.md` 推进 P1 亮点：模板市场与复用 → 导出 PNG/Excel 与访问统计 → 并发与安全测试。
 
 ---
 
@@ -23,8 +23,15 @@
 │   ├── 接口约定-P0二期.md         P0 二期（数据集）接口契约
 │   ├── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
 │   ├── 接口约定-P0四期.md         P0 四期（发布/分享/查看端）接口契约
-│   └── 接口约定-P0五期.md         P0 五期（日志/字典/参数/授权）接口契约
+│   ├── 接口约定-P0五期.md         P0 五期（日志/字典/参数/授权）接口契约
+│   └── 部署说明.md                Docker Compose + Nginx 部署、校验与排障
+├── deploy/
+│   ├── nginx.conf                 生产 Nginx 配置（SPA 回落、/api 代理）
+│   ├── .env.example               部署环境变量示例
+│   └── verify-deploy.mjs          部署配置静态校验脚本
+├── docker-compose.yml             MySQL + 后端 + 前端 编排
 ├── backend/                       Spring Boot 后端
+│   ├── Dockerfile                 运行镜像（使用已构建 jar）
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/lowcode/viz/
@@ -42,6 +49,7 @@
 │       ├── main/resources/        application.yml、application-h2.yml、db/*.sql
 │       └── test/                  H2 测试配置与单元/集成测试
 ├── frontend/                      Vue 3 前端
+│   ├── Dockerfile                 Nginx 运行镜像（使用已构建 dist）
 │   ├── src/
 │   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / log / dict / config / menu 接口
 │   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）、designer/PageRenderer（等比缩放渲染）、share/分享与版本弹窗、system/RolePermissionDialog（角色授权树）
@@ -142,6 +150,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
 | `pnpm test` | 前端单元测试（Vitest） | 7 个文件 / 185 个用例通过 |
+| `node deploy/verify-deploy.mjs` | 部署配置静态校验 | 8/8 项通过（本机无 Docker，`docker compose config` 自动跳过） |
 
 浏览器端到端验证（H2 演示模式）：
 
@@ -154,6 +163,22 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 7. 可视化设计器：`/page` 新建「区域销售大屏」→ 组件库添加柱状图 / 饼图 / 指标卡 → 属性面板选数据集「区域月度销售额」、维度 `REGION`、指标 `AMOUNT`(求和)、行数上限 100 → 刷新预览数据回显「聚合结果：810」→ 拖拽移动（10px 吸附）、`Ctrl+Z` / `Ctrl+Y` 撤销重做 → 保存（列表显示组件数 3）→ 刷新页面后布局与绑定完整还原 → 预览页渲染柱状图 + 饼图 + 指标卡。
 8. 发布与分享：页面「发布」填写备注 → 生成 v1 快照；「分享」新建公开链接与密码链接 → 复制链接；退出登录（清空 localStorage）后访问 `/view/{公开token}` 正常渲染图表与指标卡，访问密码链接先显示密码卡片，错误密码提示「访问密码错误」，正确密码后渲染，F5 仍可见（sessionStorage 票据）；`/screen/{pageId}` 未登录被重定向登录页，登录后全屏、Esc 退出。
 9. 系统管理：错误密码登录后 `/system/log` 的登录日志同时出现「失败 / 用户名或密码错误」与「成功」两条；新建字典类型 `biz_order_status` 并添加两条字典数据（标签按 tagType 着色）；新建参数 `demo.feature.enabled`；角色页「分配权限」打开菜单树（DESIGNER 回显 18 项、父节点半选）保存提示「权限分配成功」，对 ADMIN 保存返回「内置管理员角色拥有全部权限」；操作日志记录上述新增/授权（含失败状态与耗时），详情弹窗展示请求参数与返回；新增用户的请求参数中密码显示为 `******`。
+10. 生产包冒烟：`pnpm build` 后用静态服务器托管 `frontend/dist` 并把 `/api` 反代到 8080（等价 Nginx 行为）→ 登录成功、深层路由 `/system/dict` 直接刷新不 404（SPA 回落）、字典数据正常加载。
+
+---
+
+## 部署（Docker Compose + Nginx）
+
+```bash
+cd backend  && mvn -B -DskipTests package     # 生成 jar
+cd frontend && pnpm build                     # 生成 dist
+cp deploy/.env.example deploy/.env            # 修改密码与密钥
+docker compose --env-file deploy/.env up -d --build
+```
+
+访问 `http://<服务器IP>/`（admin / 123456）。Nginx 托管 `dist` 并把 `/api` 反代到后端容器，`/assets` 长缓存、其余路径回落 `index.html`；MySQL 首次启动自动导入 `schema-mysql.sql`。
+
+本机没有 Docker 时先跑静态校验：`node deploy/verify-deploy.mjs`。完整步骤、健康检查、备份与排障见 [docs/部署说明.md](docs/部署说明.md)。
 
 ---
 
@@ -233,7 +258,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 ## 后续计划
 
-按 `docs/需求与功能规划.md` 的 P0 清单推进（一期、二期、三期、四期、五期已完成）：
+P0 八模块已全部交付（认证与权限、数据源、数据集、可视化设计器、页面发布与分享、查看端、系统管理、基础设施）。后续按 `docs/需求与功能规划.md` 推进 P1 亮点：
 
 1. 模板市场与页面模板复用
 2. 导出（PNG / Excel）、访问统计
