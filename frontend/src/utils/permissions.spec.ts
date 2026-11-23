@@ -37,7 +37,16 @@ const ADMIN_PERMISSIONS = [
   'system:role:edit',
   'system:role:remove',
   'system:log:list',
+  'system:log:remove',
   'system:dict:list',
+  'system:dict:add',
+  'system:dict:edit',
+  'system:dict:remove',
+  'system:config:list',
+  'system:config:add',
+  'system:config:edit',
+  'system:config:remove',
+  'system:menu:list',
 ]
 
 /** DESIGNER 默认权限（契约第 5 节） */
@@ -138,7 +147,7 @@ describe('filterMenus', () => {
 })
 
 describe('菜单可见性（真实 menuConfig）', () => {
-  it('ADMIN 可见全部一级菜单与两个系统管理子菜单', () => {
+  it('ADMIN 可见全部一级菜单与五个系统管理子菜单', () => {
     const menus = filterMenus(menuConfig, ADMIN_PERMISSIONS)
     expect(topPaths(menus)).toEqual([
       '/workbench',
@@ -150,6 +159,9 @@ describe('菜单可见性（真实 menuConfig）', () => {
     ])
     const system = menus.find((menu) => menu.path === '/system')
     expect(system?.children?.map((child) => child.path)).toEqual([
+      '/system/log',
+      '/system/dict',
+      '/system/config',
       '/system/user',
       '/system/role',
     ])

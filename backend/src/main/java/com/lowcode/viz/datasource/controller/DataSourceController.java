@@ -2,7 +2,9 @@ package com.lowcode.viz.datasource.controller;
 
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
 import com.lowcode.viz.common.dto.StatusRequest;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.datasource.dto.DataSourceSaveRequest;
 import com.lowcode.viz.datasource.dto.DataSourceTestRequest;
 import com.lowcode.viz.datasource.service.DataSourceService;
@@ -57,6 +59,7 @@ public class DataSourceController {
     @Operation(summary = "新增数据源")
     @PostMapping
     @PreAuthorize("hasAuthority('datasource:add')")
+    @OperLog(title = "新增数据源", type = BusinessType.INSERT)
     public Result<DataSourceVO> create(@Valid @RequestBody DataSourceSaveRequest request) {
         return Result.success(dataSourceService.create(request));
     }
@@ -65,6 +68,7 @@ public class DataSourceController {
     @Operation(summary = "编辑数据源")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('datasource:edit')")
+    @OperLog(title = "编辑数据源", type = BusinessType.UPDATE)
     public Result<DataSourceVO> update(@PathVariable Long id,
                                        @Valid @RequestBody DataSourceSaveRequest request) {
         return Result.success(dataSourceService.update(id, request));
@@ -74,6 +78,7 @@ public class DataSourceController {
     @Operation(summary = "删除数据源")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('datasource:remove')")
+    @OperLog(title = "删除数据源", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         dataSourceService.delete(id);
         return Result.success();
@@ -83,6 +88,7 @@ public class DataSourceController {
     @Operation(summary = "临时测试连接")
     @PostMapping("/test")
     @PreAuthorize("hasAuthority('datasource:test')")
+    @OperLog(title = "测试数据源连接", type = BusinessType.OTHER)
     public Result<DataSourceTestVO> test(@Valid @RequestBody DataSourceTestRequest request) {
         return Result.success(dataSourceService.testTemporary(request));
     }
@@ -91,6 +97,7 @@ public class DataSourceController {
     @Operation(summary = "测试已保存数据源")
     @PostMapping("/{id}/test")
     @PreAuthorize("hasAuthority('datasource:test')")
+    @OperLog(title = "测试数据源连接", type = BusinessType.OTHER)
     public Result<DataSourceTestVO> testById(@PathVariable Long id) {
         return Result.success(dataSourceService.testById(id));
     }

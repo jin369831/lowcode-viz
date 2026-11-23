@@ -63,3 +63,43 @@ select {
   font-family: inherit;
   font-size: inherit;
 }
+
+/* ---------------------------------------------------------------------------
+ * 页面通用布局（.page 系列）
+ * 新页面（日志 / 字典 / 参数配置等）复用同一套结构与间距，避免各自重复声明。
+ * ------------------------------------------------------------------------- */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.page__input {
+  width: 200px;
+}
+
+.page__select {
+  width: 140px;
+}
+
+.page__date-range {
+  width: 380px;
+}
+
+.page__pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.page__table-card {
+  min-height: 320px;
+}

@@ -6,6 +6,7 @@ import com.lowcode.viz.module.auth.vo.LoginVO;
 import com.lowcode.viz.module.auth.vo.UserInfoVO;
 import com.lowcode.viz.module.system.entity.SysUser;
 import com.lowcode.viz.module.system.mapper.SysUserMapper;
+import com.lowcode.viz.module.system.service.LoginLogService;
 import com.lowcode.viz.security.JwtUtil;
 import com.lowcode.viz.security.LoginUser;
 import com.lowcode.viz.security.SecurityUtils;
@@ -37,9 +38,12 @@ public class AuthService {
 
     private final SysUserMapper userMapper;
 
+    private final LoginLogService loginLogService;
+
     /**
      * 账号密码登录：认证成功后签发 JWT，并刷新最后登录时间。
-     * <p>认证失败统一返回 401「用户名或密码错误」，不区分账号不存在与密码错误。</p>
+     * <p>认证失败统一返回 401「用户名或密码错误」，不区分账号不存在与密码错误；
+     * 成功与失败都会写入登录日志（不记录密码）。</p>
      */
     public LoginVO login(LoginRequest request) {
         LoginUser loginUser;
@@ -49,10 +53,12 @@ public class AuthService {
             loginUser = (LoginUser) authentication.getPrincipal();
         } catch (DisabledException e) {
             log.warn("登录失败：账号已禁用, username={}", request.getUsername());
+            loginLogService.recordFailure(request.getUsername(), "账号已被禁用");
             throw BusinessException.unauthorized("账号已被禁用");
         } catch (AuthenticationException e) {
             // 不打印密码，仅记录用户名
             log.warn("登录失败：用户名或密码错误, username={}", request.getUsername());
+            loginLogService.recordFailure(request.getUsername(), "用户名或密码错误");
             throw BusinessException.unauthorized("用户名或密码错误");
         }
 
@@ -61,6 +67,7 @@ public class AuthService {
         update.setId(loginUser.getId());
         update.setLastLoginTime(LocalDateTime.now());
         userMapper.updateById(update);
+        loginLogService.recordSuccess(loginUser.getUsername());
 
         String token = jwtUtil.generateToken(loginUser.getUsername(), loginUser.getRoles());
         return new LoginVO(token, toUserInfo(loginUser));

@@ -2,7 +2,9 @@ package com.lowcode.viz.module.dataset.controller;
 
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
 import com.lowcode.viz.common.dto.StatusRequest;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewParamsRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetSaveRequest;
@@ -66,6 +68,7 @@ public class DatasetController {
     @Operation(summary = "新增数据集")
     @PostMapping
     @PreAuthorize("hasAuthority('dataset:add')")
+    @OperLog(title = "新增数据集", type = BusinessType.INSERT)
     public Result<DatasetVO> create(@Valid @RequestBody DatasetSaveRequest request) {
         return Result.success(datasetService.create(request));
     }
@@ -74,6 +77,7 @@ public class DatasetController {
     @Operation(summary = "编辑数据集")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('dataset:edit')")
+    @OperLog(title = "编辑数据集", type = BusinessType.UPDATE)
     public Result<DatasetVO> update(@PathVariable Long id,
                                     @Valid @RequestBody DatasetSaveRequest request) {
         return Result.success(datasetService.update(id, request));
@@ -83,6 +87,7 @@ public class DatasetController {
     @Operation(summary = "删除数据集")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('dataset:remove')")
+    @OperLog(title = "删除数据集", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         datasetService.delete(id);
         return Result.success();
@@ -101,6 +106,7 @@ public class DatasetController {
     @Operation(summary = "即时预览数据集")
     @PostMapping("/preview")
     @PreAuthorize("hasAuthority('dataset:add')")
+    @OperLog(title = "预览数据集", type = BusinessType.OTHER)
     public Result<DatasetPreviewVO> preview(@Valid @RequestBody DatasetPreviewRequest request) {
         return Result.success(datasetPreviewService.previewTemporary(request));
     }
@@ -109,6 +115,7 @@ public class DatasetController {
     @Operation(summary = "预览已保存数据集")
     @PostMapping("/{id}/preview")
     @PreAuthorize("hasAuthority('dataset:list')")
+    @OperLog(title = "预览数据集", type = BusinessType.OTHER)
     public Result<DatasetPreviewVO> previewById(@PathVariable Long id,
                                                 @RequestBody(required = false) DatasetPreviewParamsRequest request) {
         Map<String, String> params = request == null ? null : request.getParams();

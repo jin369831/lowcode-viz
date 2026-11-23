@@ -2,7 +2,9 @@ package com.lowcode.viz.module.system.controller;
 
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
 import com.lowcode.viz.common.dto.StatusRequest;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.system.dto.ResetPasswordRequest;
 import com.lowcode.viz.module.system.dto.UserCreateRequest;
 import com.lowcode.viz.module.system.dto.UserUpdateRequest;
@@ -49,6 +51,7 @@ public class SystemUserController {
     @Operation(summary = "新增用户")
     @PostMapping
     @PreAuthorize("hasAuthority('system:user:add')")
+    @OperLog(title = "新增用户", type = BusinessType.INSERT)
     public Result<UserVO> create(@Valid @RequestBody UserCreateRequest request) {
         return Result.success(sysUserService.create(request));
     }
@@ -57,6 +60,7 @@ public class SystemUserController {
     @Operation(summary = "编辑用户")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:user:edit')")
+    @OperLog(title = "编辑用户", type = BusinessType.UPDATE)
     public Result<UserVO> update(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest request) {
         return Result.success(sysUserService.update(id, request));
     }
@@ -65,6 +69,7 @@ public class SystemUserController {
     @Operation(summary = "删除用户")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('system:user:remove')")
+    @OperLog(title = "删除用户", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         sysUserService.delete(id);
         return Result.success();
@@ -74,6 +79,7 @@ public class SystemUserController {
     @Operation(summary = "重置密码")
     @PutMapping("/{id}/password")
     @PreAuthorize("hasAuthority('system:user:resetPwd')")
+    @OperLog(title = "重置用户密码", type = BusinessType.UPDATE)
     public Result<Void> resetPassword(@PathVariable Long id,
                                       @Valid @RequestBody ResetPasswordRequest request) {
         sysUserService.resetPassword(id, request.getPassword());
@@ -84,6 +90,7 @@ public class SystemUserController {
     @Operation(summary = "启用/禁用用户")
     @PutMapping("/{id}/status")
     @PreAuthorize("hasAuthority('system:user:edit')")
+    @OperLog(title = "启用/禁用用户", type = BusinessType.UPDATE)
     public Result<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
         sysUserService.updateStatus(id, request.getStatus());
         return Result.success();

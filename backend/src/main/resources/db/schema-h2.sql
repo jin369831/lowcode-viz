@@ -3,6 +3,11 @@
 -- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
 -- ============================================================
 
+DROP TABLE IF EXISTS sys_login_log;
+DROP TABLE IF EXISTS sys_oper_log;
+DROP TABLE IF EXISTS sys_dict_data;
+DROP TABLE IF EXISTS sys_dict_type;
+DROP TABLE IF EXISTS sys_config;
 DROP TABLE IF EXISTS viz_share;
 DROP TABLE IF EXISTS viz_page_version;
 DROP TABLE IF EXISTS viz_component;
@@ -65,7 +70,7 @@ CREATE TABLE sys_menu
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
     parent_id   BIGINT       NOT NULL DEFAULT 0,
     name        VARCHAR(64)  NOT NULL,
-    type        CHAR(1)      NOT NULL DEFAULT 'C',
+    type        VARCHAR(16)  NOT NULL DEFAULT 'C',
     path        VARCHAR(255) DEFAULT NULL,
     component   VARCHAR(255) DEFAULT NULL,
     perms       VARCHAR(128) DEFAULT NULL,
@@ -228,4 +233,90 @@ CREATE TABLE viz_share
 );
 
 CREATE INDEX idx_share_page ON viz_share (page_id);
+
+-- P0 五期：登录日志、操作日志、字典、参数配置
+CREATE TABLE sys_login_log
+(
+    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username   VARCHAR(64)  DEFAULT NULL,
+    ip         VARCHAR(64)  DEFAULT NULL,
+    user_agent VARCHAR(512) DEFAULT NULL,
+    status     TINYINT      NOT NULL DEFAULT 0,
+    message    VARCHAR(255) DEFAULT NULL,
+    login_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_login_time ON sys_login_log (login_time);
+CREATE INDEX idx_login_username ON sys_login_log (username);
+
+CREATE TABLE sys_oper_log
+(
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title          VARCHAR(64)  DEFAULT NULL,
+    business_type  VARCHAR(16)  DEFAULT NULL,
+    method         VARCHAR(255) DEFAULT NULL,
+    request_method VARCHAR(8)   DEFAULT NULL,
+    request_uri    VARCHAR(255) DEFAULT NULL,
+    oper_name      VARCHAR(64)  DEFAULT NULL,
+    oper_ip        VARCHAR(64)  DEFAULT NULL,
+    oper_param     TEXT,
+    json_result    TEXT,
+    status         TINYINT      NOT NULL DEFAULT 0,
+    error_msg      VARCHAR(500) DEFAULT NULL,
+    cost_ms        BIGINT       NOT NULL DEFAULT 0,
+    oper_time      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_oper_time ON sys_oper_log (oper_time);
+CREATE INDEX idx_oper_title ON sys_oper_log (title);
+
+CREATE TABLE sys_dict_type
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dict_name   VARCHAR(100) NOT NULL,
+    dict_type   VARCHAR(100) NOT NULL,
+    status      TINYINT      NOT NULL DEFAULT 1,
+    remark      VARCHAR(255) DEFAULT NULL,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_dict_type UNIQUE (dict_type)
+);
+
+CREATE TABLE sys_dict_data
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dict_type   VARCHAR(100) NOT NULL,
+    dict_label  VARCHAR(100) NOT NULL,
+    dict_value  VARCHAR(100) NOT NULL,
+    dict_sort   INT          NOT NULL DEFAULT 0,
+    tag_type    VARCHAR(16)  DEFAULT NULL,
+    status      TINYINT      NOT NULL DEFAULT 1,
+    remark      VARCHAR(255) DEFAULT NULL,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_dict_data_type ON sys_dict_data (dict_type);
+
+CREATE TABLE sys_config
+(
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    config_name  VARCHAR(100) NOT NULL,
+    config_key   VARCHAR(100) NOT NULL,
+    config_value VARCHAR(500) DEFAULT NULL,
+    config_type  VARCHAR(16)  DEFAULT 'SYSTEM',
+    remark       VARCHAR(255) DEFAULT NULL,
+    deleted      TINYINT      NOT NULL DEFAULT 0,
+    create_by    VARCHAR(64)  DEFAULT NULL,
+    create_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by    VARCHAR(64)  DEFAULT NULL,
+    update_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_config_key UNIQUE (config_key)
+);
 

@@ -43,6 +43,14 @@ public class PageResult<T> {
         return new PageResult<>(records, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
+    /**
+     * P0 五期契约使用 list 作为列表字段（历史契约与前端类型使用 records）。
+     * <p>同时序列化 list 与 records，兼容两版契约。</p>
+     */
+    public List<T> getList() {
+        return records;
+    }
+
     /** 空分页结果 */
     public static <T> PageResult<T> empty(long pageNum, long pageSize) {
         return new PageResult<>(List.of(), 0L, pageNum, pageSize);

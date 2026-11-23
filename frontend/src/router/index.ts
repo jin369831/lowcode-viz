@@ -105,6 +105,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '模板市场', permission: 'template:list' },
       },
       {
+        path: 'system/log',
+        name: 'systemLog',
+        component: () => import('@/views/SystemLogView.vue'),
+        meta: { title: '日志管理', permission: 'system:log:list' },
+      },
+      {
+        path: 'system/dict',
+        name: 'systemDict',
+        component: () => import('@/views/SystemDictView.vue'),
+        meta: { title: '字典管理', permission: 'system:dict:list' },
+      },
+      {
+        path: 'system/config',
+        name: 'systemConfig',
+        component: () => import('@/views/SystemConfigView.vue'),
+        meta: { title: '参数配置', permission: 'system:config:list' },
+      },
+      {
         path: 'system/user',
         name: 'systemUser',
         component: () => import('@/views/SystemUserView.vue'),

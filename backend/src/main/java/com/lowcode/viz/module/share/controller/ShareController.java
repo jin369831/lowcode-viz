@@ -2,6 +2,8 @@ package com.lowcode.viz.module.share.controller;
 
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.share.dto.ShareSaveRequest;
 import com.lowcode.viz.module.share.dto.ShareUpdateRequest;
 import com.lowcode.viz.module.share.service.ShareService;
@@ -46,6 +48,7 @@ public class ShareController {
     @Operation(summary = "新建分享链接")
     @PostMapping
     @PreAuthorize("hasAuthority('share:add')")
+    @OperLog(title = "新建分享链接", type = BusinessType.INSERT)
     public Result<ShareVO> create(@Valid @RequestBody ShareSaveRequest request) {
         return Result.success(shareService.create(request));
     }
@@ -54,6 +57,7 @@ public class ShareController {
     @Operation(summary = "修改分享链接")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('share:edit')")
+    @OperLog(title = "修改分享链接", type = BusinessType.UPDATE)
     public Result<ShareVO> update(@PathVariable Long id, @Valid @RequestBody ShareUpdateRequest request) {
         return Result.success(shareService.update(id, request));
     }
@@ -62,6 +66,7 @@ public class ShareController {
     @Operation(summary = "删除分享链接")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('share:remove')")
+    @OperLog(title = "删除分享链接", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         shareService.delete(id);
         return Result.success();

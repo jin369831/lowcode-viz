@@ -6,8 +6,8 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 四期**——一期（认证与权限、数据源、基础设施）、二期（数据集管理）、三期（可视化设计器）、四期（发布快照与版本、分享链接、公开查看端与大屏）。
-> 后续按 `docs/需求与功能规划.md` 推进：系统管理补全 → 模板市场与复用 → 部署与测试。
+> 当前进度：**P0 五期**——一期（认证与权限、数据源、基础设施）、二期（数据集管理）、三期（可视化设计器）、四期（发布快照与版本、分享链接、公开查看端与大屏）、五期（登录/操作日志、字典、参数配置、角色-菜单授权）。
+> 后续按 `docs/需求与功能规划.md` 推进：模板市场与复用 → 导出/统计 → 部署与测试。
 
 ---
 
@@ -22,12 +22,13 @@
 │   ├── 接口约定-P0一期.md         P0 一期前端/后端接口契约
 │   ├── 接口约定-P0二期.md         P0 二期（数据集）接口契约
 │   ├── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
-│   └── 接口约定-P0四期.md         P0 四期（发布/分享/查看端）接口契约
+│   ├── 接口约定-P0四期.md         P0 四期（发布/分享/查看端）接口契约
+│   └── 接口约定-P0五期.md         P0 五期（日志/字典/参数/授权）接口契约
 ├── backend/                       Spring Boot 后端
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/lowcode/viz/
-│       │   ├── common/            统一返回、分页、异常、AES 加解密、审计基类
+│       │   ├── common/            统一返回、分页、异常、AES 加解密、审计基类、@OperLog 注解与枚举
 │       │   ├── config/            MyBatis-Plus、CORS、Security、Jackson、OpenAPI、审计填充
 │       │   ├── security/          JWT 过滤器、数据库用户加载、401/403 处理
 │       │   ├── module/
@@ -35,23 +36,23 @@
 │       │   │   ├── dataset/       数据集（SQL 校验、预览、字段/参数）
 │       │   │   ├── page/          可视化页面与组件（整页保存、发布快照、版本回滚）
 │       │   │   ├── share/         分享链接与公开查看端（token、密码票据、取数授权）
-│       │   │   ├── system/        用户、角色、菜单（RBAC）
+│       │   │   ├── system/        用户、角色、菜单（RBAC）+ 登录/操作日志、字典、参数配置、角色授权
 │       │   │   └── health/        健康检查
 │       │   └── datasource/        数据源管理与连接测试
 │       ├── main/resources/        application.yml、application-h2.yml、db/*.sql
 │       └── test/                  H2 测试配置与单元/集成测试
 ├── frontend/                      Vue 3 前端
 │   ├── src/
-│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view 接口
-│   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）、designer/PageRenderer（等比缩放渲染）、share/分享与版本弹窗
+│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / log / dict / config / menu 接口
+│   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）、designer/PageRenderer（等比缩放渲染）、share/分享与版本弹窗、system/RolePermissionDialog（角色授权树）
 │   │   ├── composables/            useDatasetPreview（按数据集缓存取数）
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
 │   │   ├── stores/                Pinia（用户、权限码）
 │   │   ├── types/                 接口类型定义
-│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / view / format
-│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、用户、角色、公开查看页、大屏、占位页、404
+│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / view / system / format
+│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、用户、角色、日志管理、字典管理、参数配置、公开查看页、大屏、占位页、404
 │   └── vite.config.ts             /api 代理到 8080
 └── .tools/                        本地工具链（已 gitignore）
 ```
@@ -80,7 +81,7 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test                                    # H2 内存库，90 个用例
+& $mvn test                                    # H2 内存库，137 个用例
 & $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
@@ -122,7 +123,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 用户名 | 密码 | 角色 | 可见菜单 |
 |---|---|---|---|
-| admin | 123456 | ADMIN（管理员） | 全部，含系统管理 |
+| admin | 123456 | ADMIN（管理员） | 全部，含日志管理、字典管理、参数配置、用户管理、角色管理 |
 | designer | 123456 | DESIGNER（报表设计者） | 工作台、数据源（只读+测试）、数据集、页面设计、模板市场 |
 | viewer | 123456 | VIEWER（查看者） | 工作台、页面设计 |
 
@@ -137,10 +138,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 119 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 137 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 6 个文件 / 163 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 7 个文件 / 185 个用例通过 |
 
 浏览器端到端验证（H2 演示模式）：
 
@@ -152,6 +153,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 6. 数据集：新建 H2 数据源「演示H2库」→ 测试连接成功（H2 2.2.224）→ 新建 SQL 数据集（`select '华东' as region, 120 as amount union all …`）→ 预览 3 行并自动生成字段（REGION 维度 / AMOUNT 指标）→ 保存 → 编辑（已保存预览、改名、更新时间刷新）→ 停用/启用；非法 SQL `delete from sys_user` 预览返回「SQL 校验失败：仅允许单条 SELECT 或 WITH 查询」。
 7. 可视化设计器：`/page` 新建「区域销售大屏」→ 组件库添加柱状图 / 饼图 / 指标卡 → 属性面板选数据集「区域月度销售额」、维度 `REGION`、指标 `AMOUNT`(求和)、行数上限 100 → 刷新预览数据回显「聚合结果：810」→ 拖拽移动（10px 吸附）、`Ctrl+Z` / `Ctrl+Y` 撤销重做 → 保存（列表显示组件数 3）→ 刷新页面后布局与绑定完整还原 → 预览页渲染柱状图 + 饼图 + 指标卡。
 8. 发布与分享：页面「发布」填写备注 → 生成 v1 快照；「分享」新建公开链接与密码链接 → 复制链接；退出登录（清空 localStorage）后访问 `/view/{公开token}` 正常渲染图表与指标卡，访问密码链接先显示密码卡片，错误密码提示「访问密码错误」，正确密码后渲染，F5 仍可见（sessionStorage 票据）；`/screen/{pageId}` 未登录被重定向登录页，登录后全屏、Esc 退出。
+9. 系统管理：错误密码登录后 `/system/log` 的登录日志同时出现「失败 / 用户名或密码错误」与「成功」两条；新建字典类型 `biz_order_status` 并添加两条字典数据（标签按 tagType 着色）；新建参数 `demo.feature.enabled`；角色页「分配权限」打开菜单树（DESIGNER 回显 18 项、父节点半选）保存提示「权限分配成功」，对 ADMIN 保存返回「内置管理员角色拥有全部权限」；操作日志记录上述新增/授权（含失败状态与耗时），详情弹窗展示请求参数与返回；新增用户的请求参数中密码显示为 `******`。
 
 ---
 
@@ -181,6 +183,17 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | GET | `/api/system/roles` | `system:role:list` | 角色列表 |
 | GET | `/api/system/roles/options` | 登录 | 角色下拉选项 |
 | POST/PUT/DELETE | `/api/system/roles...` | `system:role:*` | 角色增改删（内置角色受保护） |
+| GET/PUT | `/api/system/roles/{id}/menus` | `system:role:edit` | 读取 / 覆盖式分配角色菜单（ADMIN 拒绝，自动补父节点） |
+| GET | `/api/system/menus` | `system:role:list` | 菜单树（含按钮权限） |
+| GET/DELETE | `/api/system/logs/login` | `system:log:list/remove` | 登录日志分页 / 清空 |
+| GET/DELETE | `/api/system/logs/oper` | `system:log:list/remove` | 操作日志分页 / 清空 |
+| GET/POST | `/api/system/dicts` | `system:dict:list/add` | 字典类型分页 / 新建 |
+| PUT/DELETE | `/api/system/dicts/{id}` | `system:dict:edit/remove` | 修改 / 逻辑删除（级联删字典数据） |
+| GET/POST | `/api/system/dicts/{dictType}/data`、`/api/system/dicts/data` | `system:dict:list/add` | 字典数据列表 / 新建 |
+| PUT/DELETE | `/api/system/dicts/data/{id}` | `system:dict:edit/remove` | 修改 / 逻辑删除字典数据 |
+| GET | `/api/system/dicts/options/{dictType}` | 登录 | 字典下拉选项（仅启用项） |
+| GET/POST | `/api/system/configs` | `system:config:list/add` | 参数分页 / 新建 |
+| PUT/DELETE | `/api/system/configs/{id}` | `system:config:edit/remove` | 修改 / 逻辑删除 |
 | GET/POST | `/api/datasources` | `datasource:*` | 数据源分页 / 新建 |
 | PUT/DELETE | `/api/datasources/{id}` | `datasource:edit/remove` | 修改 / 逻辑删除 |
 | POST | `/api/datasources/test` | `datasource:test` | 临时连接测试（不落库） |
@@ -207,7 +220,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | POST | `/api/view/{token}/verify` | 公开 | 校验访问密码，返回 30 分钟票据 |
 | POST | `/api/view/{token}/datasets/{id}/preview` | 公开 | 查看端取数（仅限快照引用过的数据集） |
 
-完整字段与权限码见 `docs/接口约定-P0一期.md` ~ `docs/接口约定-P0四期.md`。
+完整字段与权限码见 `docs/接口约定-P0一期.md` ~ `docs/接口约定-P0五期.md`。
 
 ### 数据集 SQL 安全规则
 
@@ -220,12 +233,11 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 ## 后续计划
 
-按 `docs/需求与功能规划.md` 的 P0 清单推进（一期、二期、三期、四期已完成）：
+按 `docs/需求与功能规划.md` 的 P0 清单推进（一期、二期、三期、四期、五期已完成）：
 
-1. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
-2. 模板市场与页面模板复用
-3. 导出（PNG / Excel）、访问统计与部署验证（Nginx + Docker Compose）
-5. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
+1. 模板市场与页面模板复用
+2. 导出（PNG / Excel）、访问统计
+3. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
 
 ## 协作约定
 

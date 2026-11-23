@@ -527,3 +527,170 @@ export interface ViewVerifyResult {
   /** 访问票据，后续请求头 X-View-Ticket */
   ticket: string
 }
+
+/* ---------------------------- 系统管理（P0 五期） ---------------------------- */
+
+/** 日志状态：0 成功 / 1 失败（与后端 sys_*_log.status 一致） */
+export type LogStatus = 0 | 1
+
+/** 登录日志项（GET /api/system/logs/login） */
+export interface LoginLogVO {
+  id: number
+  username: string
+  ip: string
+  userAgent: string | null
+  status: LogStatus
+  message: string | null
+  loginTime: string
+}
+
+/** 登录日志查询参数：时间格式 yyyy-MM-dd HH:mm:ss，可空 */
+export interface LoginLogQuery extends PageQuery {
+  username?: string
+  status?: LogStatus
+  beginTime?: string
+  endTime?: string
+}
+
+/** 操作日志项（GET /api/system/logs/oper） */
+export interface OperLogVO {
+  id: number
+  title: string
+  businessType: string
+  method: string
+  requestMethod: string
+  requestUri: string
+  operName: string
+  operIp: string
+  operParam: string | null
+  jsonResult: string | null
+  status: LogStatus
+  errorMsg: string | null
+  costMs: number
+  operTime: string
+}
+
+/** 操作日志查询参数 */
+export interface OperLogQuery extends PageQuery {
+  title?: string
+  operName?: string
+  status?: LogStatus
+  beginTime?: string
+  endTime?: string
+}
+
+/** 字典状态：0 停用 / 1 启用 */
+export type DictStatus = 0 | 1
+
+/** el-tag 支持的语义色；空串表示默认样式 */
+export type DictTagType = '' | 'success' | 'info' | 'warning' | 'danger'
+
+/** 字典类型（GET /api/system/dicts） */
+export interface DictTypeVO {
+  id: number
+  dictName: string
+  dictType: string
+  status: DictStatus
+  remark: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+/** 字典类型查询参数 */
+export interface DictTypeQuery extends PageQuery {
+  dictName?: string
+  dictType?: string
+  status?: DictStatus
+}
+
+/** 字典类型新建 / 修改请求体 */
+export interface DictTypePayload {
+  dictName: string
+  dictType: string
+  status: DictStatus
+  remark: string | null
+}
+
+/** 字典数据（GET /api/system/dicts/{dictType}/data） */
+export interface DictDataVO {
+  id: number
+  dictType: string
+  dictLabel: string
+  dictValue: string
+  dictSort: number
+  tagType: DictTagType | null
+  status: DictStatus
+  remark: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+/** 字典数据新建 / 修改请求体 */
+export interface DictDataPayload {
+  dictType: string
+  dictLabel: string
+  dictValue: string
+  dictSort: number
+  tagType: DictTagType | null
+  status: DictStatus
+  remark: string | null
+}
+
+/** 字典下拉项（GET /api/system/dicts/options/{dictType}，仅启用数据） */
+export interface DictOption {
+  label: string
+  value: string
+  tagType: DictTagType | null
+}
+
+/** 参数配置类型 */
+export type ConfigType = 'SYSTEM' | 'BIZ'
+
+/** 参数配置（GET /api/system/configs） */
+export interface ConfigVO {
+  id: number
+  configName: string
+  configKey: string
+  configValue: string
+  configType: ConfigType
+  remark: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+/** 参数配置查询参数 */
+export interface ConfigQuery extends PageQuery {
+  configName?: string
+  configKey?: string
+}
+
+/** 参数配置新建 / 修改请求体 */
+export interface ConfigPayload {
+  configName: string
+  configKey: string
+  configValue: string
+  configType: ConfigType
+  remark: string | null
+}
+
+/** 菜单类型：目录 / 菜单 / 按钮 */
+export type MenuType = 'DIR' | 'MENU' | 'BUTTON'
+
+/** 菜单树节点（GET /api/system/menus，含按钮节点） */
+export interface MenuNodeVO {
+  id: number
+  parentId: number | null
+  name: string
+  path: string | null
+  permission: string | null
+  type: MenuType | string
+  sort: number
+  visible: boolean | number
+  status: boolean | number
+  children?: MenuNodeVO[]
+}
+
+/** 角色菜单授权请求体（PUT /api/system/roles/{id}/menus） */
+export interface RoleMenusPayload {
+  menuIds: number[]
+}

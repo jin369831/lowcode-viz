@@ -15,6 +15,9 @@ export const menuConfig: MenuNode[] = [
     title: '系统管理',
     icon: 'Setting',
     children: [
+      { path: '/system/log', title: '日志管理', permission: 'system:log:list' },
+      { path: '/system/dict', title: '字典管理', permission: 'system:dict:list' },
+      { path: '/system/config', title: '参数配置', permission: 'system:config:list' },
       { path: '/system/user', title: '用户管理', permission: 'system:user:list' },
       { path: '/system/role', title: '角色管理', permission: 'system:role:list' },
     ],

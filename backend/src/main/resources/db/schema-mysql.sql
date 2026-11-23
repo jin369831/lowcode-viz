@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS `sys_menu`
     `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     `parent_id`   BIGINT       NOT NULL DEFAULT 0 COMMENT '父级 id，0 表示顶级',
     `name`        VARCHAR(64)  NOT NULL COMMENT '菜单名称',
-    `type`        CHAR(1)      NOT NULL DEFAULT 'C' COMMENT '类型：M-目录，C-菜单，F-按钮',
+    `type`        VARCHAR(16)  NOT NULL DEFAULT 'C' COMMENT '类型：M-目录，C-菜单，F-按钮，BUTTON-按钮（P0 五期）',
     `path`        VARCHAR(255) DEFAULT NULL COMMENT '路由地址',
     `component`   VARCHAR(255) DEFAULT NULL COMMENT '前端组件路径',
     `perms`       VARCHAR(128) DEFAULT NULL COMMENT '权限标识，如 system:user:list',
@@ -271,6 +271,104 @@ CREATE TABLE IF NOT EXISTS `viz_share`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='页面分享链接表';
 
+-- ------------------------------------------------------------
+-- P0 五期：登录日志、操作日志、字典、参数配置
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_login_log`
+(
+    `id`         BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `username`   VARCHAR(64)  DEFAULT NULL COMMENT '登录名（失败时记录输入值，不记录密码）',
+    `ip`         VARCHAR(64)  DEFAULT NULL COMMENT '客户端 IP',
+    `user_agent` VARCHAR(512) DEFAULT NULL COMMENT '浏览器 UA，截断 512',
+    `status`     TINYINT      NOT NULL DEFAULT 0 COMMENT '状态：0-成功，1-失败',
+    `message`    VARCHAR(255) DEFAULT NULL COMMENT '成功为登录成功，失败为业务提示',
+    `login_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登录时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_login_time` (`login_time`),
+    KEY `idx_login_username` (`username`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='登录日志表';
+
+CREATE TABLE IF NOT EXISTS `sys_oper_log`
+(
+    `id`             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `title`          VARCHAR(64)  DEFAULT NULL COMMENT '模块标题，取自注解',
+    `business_type`  VARCHAR(16)  DEFAULT NULL COMMENT 'OTHER/INSERT/UPDATE/DELETE/GRANT/EXPORT/IMPORT',
+    `method`         VARCHAR(255) DEFAULT NULL COMMENT '类名#方法名',
+    `request_method` VARCHAR(8)   DEFAULT NULL COMMENT 'GET/POST/PUT/DELETE',
+    `request_uri`    VARCHAR(255) DEFAULT NULL COMMENT '请求路径',
+    `oper_name`      VARCHAR(64)  DEFAULT NULL COMMENT '操作人，未登录为 anonymous',
+    `oper_ip`        VARCHAR(64)  DEFAULT NULL COMMENT '客户端 IP',
+    `oper_param`     TEXT COMMENT '请求参数 JSON（密码字段 ******，超 2000 截断）',
+    `json_result`    TEXT COMMENT '响应体（超 2000 截断）',
+    `status`         TINYINT      NOT NULL DEFAULT 0 COMMENT '状态：0-成功，1-失败',
+    `error_msg`      VARCHAR(500) DEFAULT NULL COMMENT '失败异常摘要',
+    `cost_ms`        BIGINT       NOT NULL DEFAULT 0 COMMENT '耗时（毫秒）',
+    `oper_time`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_oper_time` (`oper_time`),
+    KEY `idx_oper_title` (`title`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='操作日志表';
+
+CREATE TABLE IF NOT EXISTS `sys_dict_type`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dict_name`   VARCHAR(100) NOT NULL COMMENT '字典名称',
+    `dict_type`   VARCHAR(100) NOT NULL COMMENT '字典类型编码，唯一',
+    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `remark`      VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_dict_type` (`dict_type`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='字典类型表';
+
+CREATE TABLE IF NOT EXISTS `sys_dict_data`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dict_type`   VARCHAR(100) NOT NULL COMMENT '所属字典类型',
+    `dict_label`  VARCHAR(100) NOT NULL COMMENT '字典标签',
+    `dict_value`  VARCHAR(100) NOT NULL COMMENT '字典键值',
+    `dict_sort`   INT          NOT NULL DEFAULT 0 COMMENT '排序',
+    `tag_type`    VARCHAR(16)  DEFAULT NULL COMMENT '标签样式：空/success/info/warning/danger',
+    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `remark`      VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_dict_data_type` (`dict_type`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='字典数据表';
+
+CREATE TABLE IF NOT EXISTS `sys_config`
+(
+    `id`           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `config_name`  VARCHAR(100) NOT NULL COMMENT '参数名称',
+    `config_key`   VARCHAR(100) NOT NULL COMMENT '参数键名，唯一',
+    `config_value` VARCHAR(500) DEFAULT NULL COMMENT '参数键值',
+    `config_type`  VARCHAR(16)  DEFAULT 'SYSTEM' COMMENT '类型：SYSTEM/BIZ',
+    `remark`       VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `deleted`      TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`    VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`    VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_config_key` (`config_key`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='参数配置表';
+
+-- 存量库若已按旧结构建过 sys_menu，这里补齐 type 列宽（支持 BUTTON）
+ALTER TABLE `sys_menu` MODIFY COLUMN `type` VARCHAR(16) NOT NULL DEFAULT 'C' COMMENT '类型：M-目录，C-菜单，F/BUTTON-按钮';
+
 -- ============================================================
 -- 种子数据
 -- 密码明文均为 123456（BCrypt 哈希见下）；生产环境请替换
@@ -304,7 +402,8 @@ VALUES (1, 0, '工作台', 'C', '/workbench', 'workbench/index', 'workbench:view
        (7, 6, '用户管理', 'C', '/system/user', 'system/user/index', 'system:user:list', 'UserOutlined', 1, 1, 1, 0, 'system'),
        (8, 6, '角色管理', 'C', '/system/role', 'system/role/index', 'system:role:list', 'TeamOutlined', 2, 1, 1, 0, 'system'),
        (9, 6, '操作日志', 'C', '/system/log', 'system/log/index', 'system:log:list', 'FileTextOutlined', 3, 0, 1, 0, 'system'),
-       (29, 6, '字典管理', 'C', '/system/dict', 'system/dict/index', 'system:dict:list', 'BookOutlined', 4, 0, 1, 0, 'system')
+       (29, 6, '字典管理', 'C', '/system/dict', 'system/dict/index', 'system:dict:list', 'BookOutlined', 4, 0, 1, 0, 'system'),
+       (38, 6, '参数配置', 'C', '/system/config', 'system/config/index', 'system:config:list', 'ControlOutlined', 5, 0, 1, 0, 'system')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
 
 -- 菜单：按钮权限（F）
@@ -331,7 +430,15 @@ VALUES (10, 2, '数据源新增', 'F', 'datasource:add', 1, 0, 1, 0, 'system'),
        (30, 4, '分享查看', 'F', 'share:list', 6, 0, 1, 0, 'system'),
        (31, 4, '分享新增', 'F', 'share:add', 7, 0, 1, 0, 'system'),
        (32, 4, '分享修改', 'F', 'share:edit', 8, 0, 1, 0, 'system'),
-       (33, 4, '分享删除', 'F', 'share:remove', 9, 0, 1, 0, 'system')
+       (33, 4, '分享删除', 'F', 'share:remove', 9, 0, 1, 0, 'system'),
+       (34, 9, '日志清空', 'BUTTON', 'system:log:remove', 1, 0, 1, 0, 'system'),
+       (35, 29, '字典新增', 'BUTTON', 'system:dict:add', 1, 0, 1, 0, 'system'),
+       (36, 29, '字典修改', 'BUTTON', 'system:dict:edit', 2, 0, 1, 0, 'system'),
+       (37, 29, '字典删除', 'BUTTON', 'system:dict:remove', 3, 0, 1, 0, 'system'),
+       (39, 38, '参数新增', 'BUTTON', 'system:config:add', 1, 0, 1, 0, 'system'),
+       (40, 38, '参数修改', 'BUTTON', 'system:config:edit', 2, 0, 1, 0, 'system'),
+       (41, 38, '参数删除', 'BUTTON', 'system:config:remove', 3, 0, 1, 0, 'system'),
+       (42, 8, '菜单查看', 'BUTTON', 'system:menu:list', 4, 0, 1, 0, 'system')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
 
 -- ADMIN：全部权限
@@ -352,3 +459,10 @@ INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
 SELECT 3, `id` FROM `sys_menu`
 WHERE `deleted` = 0
   AND `perms` IN ('workbench:view', 'page:list');
+
+-- P0 五期：参数配置种子
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `remark`, `deleted`, `create_by`)
+VALUES (1, '平台名称', 'system.name', '低代码数据可视化平台', 'SYSTEM', '系统展示名称', 0, 'system'),
+       (2, '分享默认有效天数', 'share.default.expire.days', '7', 'BIZ', '新建分享链接的默认有效期天数', 0, 'system'),
+       (3, '查看端自动刷新秒数', 'view.auto.refresh.seconds', '60', 'BIZ', '查看端页面自动刷新间隔（秒）', 0, 'system')
+ON DUPLICATE KEY UPDATE `config_name` = VALUES(`config_name`), `config_value` = VALUES(`config_value`);

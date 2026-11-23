@@ -51,7 +51,16 @@ VALUES (1, 0, '工作台', 'C', '/workbench', 'workbench/index', 'workbench:view
        (30, 4, '分享查看', 'F', NULL, NULL, 'share:list', NULL, 6, 0, 1, 0, 'system'),
        (31, 4, '分享新增', 'F', NULL, NULL, 'share:add', NULL, 7, 0, 1, 0, 'system'),
        (32, 4, '分享修改', 'F', NULL, NULL, 'share:edit', NULL, 8, 0, 1, 0, 'system'),
-       (33, 4, '分享删除', 'F', NULL, NULL, 'share:remove', NULL, 9, 0, 1, 0, 'system');
+       (33, 4, '分享删除', 'F', NULL, NULL, 'share:remove', NULL, 9, 0, 1, 0, 'system'),
+       (34, 9, '日志清空', 'BUTTON', NULL, NULL, 'system:log:remove', NULL, 1, 0, 1, 0, 'system'),
+       (35, 29, '字典新增', 'BUTTON', NULL, NULL, 'system:dict:add', NULL, 1, 0, 1, 0, 'system'),
+       (36, 29, '字典修改', 'BUTTON', NULL, NULL, 'system:dict:edit', NULL, 2, 0, 1, 0, 'system'),
+       (37, 29, '字典删除', 'BUTTON', NULL, NULL, 'system:dict:remove', NULL, 3, 0, 1, 0, 'system'),
+       (38, 6, '参数配置', 'C', '/system/config', 'system/config/index', 'system:config:list', 'ControlOutlined', 5, 1, 1, 0, 'system'),
+       (39, 38, '参数新增', 'BUTTON', NULL, NULL, 'system:config:add', NULL, 1, 0, 1, 0, 'system'),
+       (40, 38, '参数修改', 'BUTTON', NULL, NULL, 'system:config:edit', NULL, 2, 0, 1, 0, 'system'),
+       (41, 38, '参数删除', 'BUTTON', NULL, NULL, 'system:config:remove', NULL, 3, 0, 1, 0, 'system'),
+       (42, 8, '菜单查看', 'BUTTON', NULL, NULL, 'system:menu:list', NULL, 4, 0, 1, 0, 'system');
 
 -- ADMIN：全部权限
 INSERT INTO sys_role_menu (role_id, menu_id)
@@ -69,3 +78,9 @@ WHERE perms IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset
 INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 3, id FROM sys_menu
 WHERE perms IN ('workbench:view', 'page:list');
+
+-- P0 五期：参数配置种子（与 schema-mysql.sql 保持一致）
+INSERT INTO sys_config (id, config_name, config_key, config_value, config_type, remark, deleted, create_by)
+VALUES (1, '平台名称', 'system.name', '低代码数据可视化平台', 'SYSTEM', '系统展示名称', 0, 'system'),
+       (2, '分享默认有效天数', 'share.default.expire.days', '7', 'BIZ', '新建分享链接的默认有效期天数', 0, 'system'),
+       (3, '查看端自动刷新秒数', 'view.auto.refresh.seconds', '60', 'BIZ', '查看端页面自动刷新间隔（秒）', 0, 'system');

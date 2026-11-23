@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ElMessage,
@@ -6,13 +6,14 @@ import {
   type FormInstance,
   type FormRules,
 } from 'element-plus'
-import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue'
+import { Delete, Edit, Key, Plus, Refresh } from '@element-plus/icons-vue'
 import {
   createRole,
   listRoles,
   removeRole,
   updateRole,
 } from '@/api/role'
+import RolePermissionDialog from '@/components/system/RolePermissionDialog.vue'
 import { useUserStore } from '@/stores/user'
 import { hasPerm } from '@/utils/permissions'
 import type { RoleCreatePayload, RoleUpdatePayload, RoleVO } from '@/types/api'
@@ -166,6 +167,23 @@ async function handleDelete(raw: unknown): Promise<void> {
 onMounted(() => {
   void load()
 })
+
+/* ----------------------------- 分配权限 ----------------------------- */
+/** 角色分配权限（system:role:edit） */
+const canAssign = computed(() => hasPerm(userStore.permissions, 'system:role:edit'))
+const permissionVisible = ref(false)
+const permissionRole = ref<RoleVO | null>(null)
+
+function openPermission(raw: unknown): void {
+  const row = raw as RoleVO
+  permissionRole.value = row
+  permissionVisible.value = true
+}
+
+function handlePermissionSaved(): void {
+  void load()
+}
+
 </script>
 
 <template>
@@ -206,8 +224,17 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="170" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="250" fixed="right">
           <template #default="{ row }">
+            <el-button
+              v-if="canAssign"
+              link
+              type="primary"
+              :icon="Key"
+              @click="openPermission(row)"
+            >
+              分配权限
+            </el-button>
             <el-button
               v-if="canEdit"
               link
@@ -287,6 +314,14 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 分配权限：菜单树勾选（show-checkbox，node-key=id，默认展开） -->
+    <RolePermissionDialog
+      v-if="permissionRole"
+      v-model="permissionVisible"
+      :role="permissionRole"
+      @saved="handlePermissionSaved"
+    />
   </div>
 </template>
 

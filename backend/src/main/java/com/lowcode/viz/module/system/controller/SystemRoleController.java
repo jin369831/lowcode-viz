@@ -1,8 +1,12 @@
 package com.lowcode.viz.module.system.controller;
 
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.system.dto.RoleCreateRequest;
+import com.lowcode.viz.module.system.dto.RoleMenuRequest;
 import com.lowcode.viz.module.system.dto.RoleUpdateRequest;
+import com.lowcode.viz.module.system.service.MenuService;
 import com.lowcode.viz.module.system.service.SysRoleService;
 import com.lowcode.viz.module.system.vo.RoleOptionVO;
 import com.lowcode.viz.module.system.vo.RoleVO;
@@ -33,6 +37,8 @@ public class SystemRoleController {
 
     private final SysRoleService sysRoleService;
 
+    private final MenuService menuService;
+
     /** 全量角色列表 */
     @Operation(summary = "角色列表")
     @GetMapping
@@ -52,6 +58,7 @@ public class SystemRoleController {
     @Operation(summary = "新增角色")
     @PostMapping
     @PreAuthorize("hasAuthority('system:role:add')")
+    @OperLog(title = "新增角色", type = BusinessType.INSERT)
     public Result<RoleVO> create(@Valid @RequestBody RoleCreateRequest request) {
         return Result.success(sysRoleService.create(request));
     }
@@ -60,6 +67,7 @@ public class SystemRoleController {
     @Operation(summary = "编辑角色")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:role:edit')")
+    @OperLog(title = "编辑角色", type = BusinessType.UPDATE)
     public Result<RoleVO> update(@PathVariable Long id, @Valid @RequestBody RoleUpdateRequest request) {
         return Result.success(sysRoleService.update(id, request));
     }
@@ -68,8 +76,27 @@ public class SystemRoleController {
     @Operation(summary = "删除角色")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('system:role:remove')")
+    @OperLog(title = "删除角色", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         sysRoleService.delete(id);
+        return Result.success();
+    }
+
+    /** 角色已授权的菜单 id 列表 */
+    @Operation(summary = "角色菜单授权查询")
+    @GetMapping("/{id}/menus")
+    @PreAuthorize("hasAuthority('system:role:list')")
+    public Result<List<Long>> roleMenus(@PathVariable Long id) {
+        return Result.success(menuService.roleMenuIds(id));
+    }
+
+    /** 覆盖式保存角色菜单授权 */
+    @Operation(summary = "角色菜单授权")
+    @PutMapping("/{id}/menus")
+    @PreAuthorize("hasAuthority('system:role:edit')")
+    @OperLog(title = "角色授权", type = BusinessType.GRANT)
+    public Result<Void> updateRoleMenus(@PathVariable Long id, @RequestBody RoleMenuRequest request) {
+        menuService.updateRoleMenus(id, request.getMenuIds());
         return Result.success();
     }
 }

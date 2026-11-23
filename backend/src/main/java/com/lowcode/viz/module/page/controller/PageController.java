@@ -2,7 +2,9 @@ package com.lowcode.viz.module.page.controller;
 
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
+import com.lowcode.viz.common.annotation.OperLog;
 import com.lowcode.viz.common.dto.StatusRequest;
+import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.page.dto.PageComponentsRequest;
 import com.lowcode.viz.module.page.dto.PagePublishRequest;
 import com.lowcode.viz.module.page.dto.PageSaveRequest;
@@ -66,6 +68,7 @@ public class PageController {
     @Operation(summary = "新建页面")
     @PostMapping
     @PreAuthorize("hasAuthority('page:add')")
+    @OperLog(title = "新建页面", type = BusinessType.INSERT)
     public Result<PageDetailVO> create(@Valid @RequestBody PageSaveRequest request) {
         return Result.success(pageService.create(request));
     }
@@ -74,6 +77,7 @@ public class PageController {
     @Operation(summary = "保存页面")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('page:edit')")
+    @OperLog(title = "保存页面", type = BusinessType.UPDATE)
     public Result<PageDetailVO> update(@PathVariable Long id,
                                        @Valid @RequestBody PageSaveRequest request) {
         return Result.success(pageService.update(id, request));
@@ -83,6 +87,7 @@ public class PageController {
     @Operation(summary = "整页保存组件")
     @PutMapping("/{id}/components")
     @PreAuthorize("hasAuthority('page:edit')")
+    @OperLog(title = "保存页面组件", type = BusinessType.UPDATE)
     public Result<PageDetailVO> saveComponents(@PathVariable Long id,
                                                @Valid @RequestBody PageComponentsRequest request) {
         return Result.success(pageService.saveComponents(id, request.getComponents()));
@@ -92,6 +97,7 @@ public class PageController {
     @Operation(summary = "删除页面")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('page:remove')")
+    @OperLog(title = "删除页面", type = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         pageService.delete(id);
         return Result.success();
@@ -110,6 +116,7 @@ public class PageController {
     @Operation(summary = "发布页面")
     @PostMapping("/{id}/publish")
     @PreAuthorize("hasAuthority('page:publish')")
+    @OperLog(title = "发布页面", type = BusinessType.INSERT)
     public Result<PageVersionVO> publish(@PathVariable Long id,
                                          @Valid @RequestBody(required = false) PagePublishRequest request) {
         PageVersionVO version = pageVersionService.publish(id, request == null ? null : request.getRemark());
@@ -141,6 +148,7 @@ public class PageController {
     @Operation(summary = "恢复页面版本")
     @PostMapping("/{id}/versions/{versionId}/restore")
     @PreAuthorize("hasAuthority('page:edit')")
+    @OperLog(title = "恢复页面版本", type = BusinessType.UPDATE)
     public Result<PageDetailVO> restore(@PathVariable Long id, @PathVariable Long versionId) {
         return Result.success(pageVersionService.restore(id, versionId));
     }
