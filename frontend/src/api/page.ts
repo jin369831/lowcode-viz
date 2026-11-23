@@ -1,0 +1,75 @@
+import { request } from '@/utils/request'
+import type {
+  PageDetailVO,
+  PageListQuery,
+  PageOption,
+  PagePayload,
+  PageResult,
+  PageVO,
+} from '@/types/api'
+
+/**
+ * 页面（可视化设计器）接口层，对齐 docs/接口约定-P0三期.md §2。
+ * 说明：契约中「保存」为 PUT /api/pages/{id} 整体替换（页面信息 + 全部组件），
+ * 组件不需要单独接口，因此这里不实现 /components 子路径。
+ */
+
+/** 分页查询页面（GET /api/pages，权限 page:list） */
+export function listPages(params: PageListQuery): Promise<PageResult<PageVO>> {
+  return request<PageResult<PageVO>>({
+    url: '/pages',
+    method: 'get',
+    params,
+  })
+}
+
+/** 页面详情，含 canvas 与全部组件（GET /api/pages/{id}，权限 page:list） */
+export function getPage(id: number): Promise<PageDetailVO> {
+  return request<PageDetailVO>({
+    url: `/pages/${id}`,
+    method: 'get',
+  })
+}
+
+/** 新建页面（POST /api/pages，权限 page:add），返回新建后的页面详情 */
+export function createPage(payload: PagePayload): Promise<PageDetailVO> {
+  return request<PageDetailVO>({
+    url: '/pages',
+    method: 'post',
+    data: payload,
+  })
+}
+
+/** 整体保存页面（PUT /api/pages/{id}，权限 page:edit）：页面信息与组件替换式覆盖 */
+export function updatePage(id: number, payload: PagePayload): Promise<null> {
+  return request<null>({
+    url: `/pages/${id}`,
+    method: 'put',
+    data: payload,
+  })
+}
+
+/** 逻辑删除页面（DELETE /api/pages/{id}，权限 page:remove），组件一并删除 */
+export function removePage(id: number): Promise<null> {
+  return request<null>({
+    url: `/pages/${id}`,
+    method: 'delete',
+  })
+}
+
+/** 启用 / 停用页面（PUT /api/pages/{id}/status，权限 page:edit） */
+export function updatePageStatus(id: number, status: number): Promise<null> {
+  return request<null>({
+    url: `/pages/${id}/status`,
+    method: 'put',
+    data: { status },
+  })
+}
+
+/** 页面下拉选项（GET /api/pages/options，登录即可） */
+export function pageOptions(): Promise<PageOption[]> {
+  return request<PageOption[]>({
+    url: '/pages/options',
+    method: 'get',
+  })
+}

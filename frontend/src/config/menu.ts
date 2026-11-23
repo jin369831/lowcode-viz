@@ -8,7 +8,7 @@ export const menuConfig: MenuNode[] = [
   { path: '/workbench', title: '工作台', icon: 'DataBoard' },
   { path: '/datasource', title: '数据源', icon: 'Collection', permission: 'datasource:list' },
   { path: '/dataset', title: '数据集', icon: 'Files', permission: 'dataset:list' },
-  { path: '/project', title: '页面设计', icon: 'EditPen', permission: 'page:list' },
+  { path: '/page', title: '页面设计', icon: 'EditPen', permission: 'page:list' },
   { path: '/template', title: '模板市场', icon: 'Shop', permission: 'template:list' },
   {
     path: '/system',

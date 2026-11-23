@@ -144,7 +144,7 @@ describe('菜单可见性（真实 menuConfig）', () => {
       '/workbench',
       '/datasource',
       '/dataset',
-      '/project',
+      '/page',
       '/template',
       '/system',
     ])
@@ -157,7 +157,7 @@ describe('菜单可见性（真实 menuConfig）', () => {
 
   it('VIEWER 只可见工作台与页面设计', () => {
     const menus = filterMenus(menuConfig, VIEWER_PERMISSIONS)
-    expect(topPaths(menus)).toEqual(['/workbench', '/project'])
+    expect(topPaths(menus)).toEqual(['/workbench', '/page'])
     expect(menus.some((menu) => menu.path === '/system')).toBe(false)
   })
 
@@ -167,7 +167,7 @@ describe('菜单可见性（真实 menuConfig）', () => {
       '/workbench',
       '/datasource',
       '/dataset',
-      '/project',
+      '/page',
       '/template',
     ])
   })
@@ -179,6 +179,6 @@ describe('菜单可见性（真实 menuConfig）', () => {
   it('isMenuVisible 支持父级与子级路径', () => {
     expect(isMenuVisible(menuConfig, ADMIN_PERMISSIONS, '/system/user')).toBe(true)
     expect(isMenuVisible(menuConfig, VIEWER_PERMISSIONS, '/system/user')).toBe(false)
-    expect(isMenuVisible(menuConfig, VIEWER_PERMISSIONS, '/project')).toBe(true)
+    expect(isMenuVisible(menuConfig, VIEWER_PERMISSIONS, '/page')).toBe(true)
   })
 })

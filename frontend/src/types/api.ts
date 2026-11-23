@@ -310,3 +310,119 @@ export interface DatasetOption {
   id: number
   name: string
 }
+
+/* ---------------------- 页面与可视化设计器（P0 三期） ---------------------- */
+
+/** 组件类型（viz_component.comp_type） */
+export type ComponentType =
+  | 'BAR'
+  | 'LINE'
+  | 'PIE'
+  | 'TABLE'
+  | 'TEXT'
+  | 'IMAGE'
+  | 'STAT'
+
+/** 指标聚合方式（data_json.metrics[].agg） */
+export type MetricAgg = 'NONE' | 'SUM' | 'AVG' | 'COUNT' | 'MAX' | 'MIN'
+
+/** 图表配色方案 */
+export type ColorScheme = 'default' | 'warm' | 'cool' | 'dark'
+
+/** 画布配置（viz_page.canvas_json） */
+export interface CanvasConfig {
+  /** 设计稿宽度（px） */
+  width: number
+  /** 设计稿高度（px） */
+  height: number
+  /** 画布背景色 */
+  background: string
+}
+
+/** 指标绑定：字段 + 展示名 + 聚合方式 */
+export interface MetricConfig {
+  field: string
+  label: string
+  agg: MetricAgg
+}
+
+/** 组件数据绑定（viz_component.data_json）；文本/图片组件为 null */
+export interface ComponentData {
+  /** 绑定的数据集 id，未绑定时为 null */
+  datasetId: number | null
+  /** 维度字段（分类轴） */
+  dimensionField: string
+  /** 指标列表 */
+  metrics: MetricConfig[]
+  /** 取数行数上限（≤200） */
+  limit: number
+}
+
+/**
+ * 组件样式与展示配置（props_json）。
+ * 不同类型字段不同（见契约 §3），后端只透传 JSON，由前端按类型读取与校验，
+ * 因此这里用宽松的键值对象承载，读取时统一走 utils/designer 的类型安全访问器。
+ */
+export type ComponentProps = Record<string, unknown>
+
+/** 页面组件实例（viz_component） */
+export interface PageComponent {
+  /** 前端生成的唯一键，页面内唯一 */
+  uid: string
+  compType: ComponentType
+  /** 组件显示名（图层列表用） */
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  zIndex: number
+  props: ComponentProps
+  /** 数据绑定；文本/图片为空 */
+  data: ComponentData | null
+}
+
+/** 页面列表行（GET /api/pages） */
+export interface PageVO {
+  id: number
+  name: string
+  description: string | null
+  status: number
+  /** 组件数量：后端列表 VO 若未返回则前端显示 '-' */
+  componentCount?: number
+  createTime: string
+  updateTime?: string | null
+}
+
+/** 页面详情（GET /api/pages/{id}） */
+export interface PageDetailVO {
+  id: number
+  name: string
+  description: string | null
+  status: number
+  canvas: CanvasConfig
+  createTime: string
+  updateTime?: string | null
+  components: PageComponent[]
+}
+
+/** 新建 / 保存页面入参（components 不含 id，后端按 uid 整体重建） */
+export interface PagePayload {
+  name: string
+  description: string | null
+  canvas: CanvasConfig
+  status: number
+  components: PageComponent[]
+}
+
+/** 页面分页查询（继承通用分页参数 PageQuery） */
+export interface PageListQuery extends PageQuery {
+  keyword?: string
+  status?: number
+}
+
+/** 页面下拉选项（GET /api/pages/options） */
+export interface PageOption {
+  id: number
+  name: string
+}

@@ -3,6 +3,8 @@
 -- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
 -- ============================================================
 
+DROP TABLE IF EXISTS viz_component;
+DROP TABLE IF EXISTS viz_page;
 DROP TABLE IF EXISTS ds_dataset_param;
 DROP TABLE IF EXISTS ds_dataset_field;
 DROP TABLE IF EXISTS ds_dataset;
@@ -147,5 +149,42 @@ CREATE TABLE ds_dataset_param
     required      TINYINT     NOT NULL DEFAULT 0,
     sort_no       INT         NOT NULL DEFAULT 0,
     deleted       TINYINT     NOT NULL DEFAULT 0
+);
+
+-- P0 三期：可视化页面与组件（组件随页面整体重建）
+CREATE TABLE viz_page
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(64)  NOT NULL,
+    description VARCHAR(255) DEFAULT NULL,
+    canvas_json TEXT,
+    status      TINYINT      NOT NULL DEFAULT 1,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE viz_component
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    page_id     BIGINT      NOT NULL,
+    uid         VARCHAR(64) NOT NULL,
+    comp_type   VARCHAR(16) NOT NULL,
+    name        VARCHAR(64) DEFAULT NULL,
+    x           INT         NOT NULL DEFAULT 0,
+    y           INT         NOT NULL DEFAULT 0,
+    w           INT         NOT NULL DEFAULT 0,
+    h           INT         NOT NULL DEFAULT 0,
+    z_index     INT         NOT NULL DEFAULT 0,
+    props_json  TEXT,
+    data_json   TEXT,
+    sort_no     INT         NOT NULL DEFAULT 0,
+    deleted     TINYINT     NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64) DEFAULT NULL,
+    create_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64) DEFAULT NULL,
+    update_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

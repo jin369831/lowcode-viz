@@ -183,6 +183,50 @@ CREATE TABLE IF NOT EXISTS `ds_dataset_param`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='数据集参数表';
 
+-- ------------------------------------------------------------
+-- 可视化页面与组件（P0 三期）：组件随页面整体重建
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `viz_page`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `name`        VARCHAR(64)  NOT NULL COMMENT '页面名称',
+    `description` VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `canvas_json` TEXT COMMENT '设计稿尺寸与背景 JSON',
+    `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='可视化页面表';
+
+CREATE TABLE IF NOT EXISTS `viz_component`
+(
+    `id`         BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `page_id`    BIGINT      NOT NULL COMMENT '所属页面 id',
+    `uid`        VARCHAR(64) NOT NULL COMMENT '前端生成的组件唯一键，页面内唯一',
+    `comp_type`  VARCHAR(16) NOT NULL COMMENT 'BAR/LINE/PIE/TABLE/TEXT/IMAGE/STAT',
+    `name`       VARCHAR(64) DEFAULT NULL COMMENT '组件显示名',
+    `x`          INT         NOT NULL DEFAULT 0 COMMENT '画布横坐标（px）',
+    `y`          INT         NOT NULL DEFAULT 0 COMMENT '画布纵坐标（px）',
+    `w`          INT         NOT NULL DEFAULT 0 COMMENT '宽度（px）',
+    `h`          INT         NOT NULL DEFAULT 0 COMMENT '高度（px）',
+    `z_index`    INT         NOT NULL DEFAULT 0 COMMENT '层级',
+    `props_json` TEXT COMMENT '样式与展示配置 JSON',
+    `data_json`  TEXT COMMENT '数据绑定 JSON',
+    `sort_no`    INT         NOT NULL DEFAULT 0 COMMENT '顺序',
+    `deleted`    TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`  VARCHAR(64) DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`  VARCHAR(64) DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_viz_component_page` (`page_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='页面组件实例表';
+
 -- ============================================================
 -- 种子数据
 -- 密码明文均为 123456（BCrypt 哈希见下）；生产环境请替换

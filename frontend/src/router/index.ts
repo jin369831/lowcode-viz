@@ -59,10 +59,30 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '数据集编辑', permission: 'dataset:list' },
       },
       {
+        path: 'page',
+        name: 'pageList',
+        component: () => import('@/views/PageView.vue'),
+        meta: { title: '页面列表', permission: 'page:list' },
+      },
+      {
+        // id 为 new 表示新建设计
+        path: 'designer/:id',
+        name: 'designer',
+        component: () => import('@/views/DesignerView.vue'),
+        meta: { title: '可视化设计器', permission: 'page:list' },
+      },
+      {
+        // 只读预览
+        path: 'designer/:id/preview',
+        name: 'designerPreview',
+        component: () => import('@/views/DesignerPreviewView.vue'),
+        meta: { title: '页面预览', permission: 'page:list' },
+      },
+      {
+        // 历史菜单「页面设计」指向 /project，统一重定向到页面列表
         path: 'project',
         name: 'project',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: { title: '页面管理', permission: 'page:list' },
+        redirect: '/page',
       },
       {
         path: 'template',
