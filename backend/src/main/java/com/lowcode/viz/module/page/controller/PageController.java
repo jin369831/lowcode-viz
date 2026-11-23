@@ -4,10 +4,14 @@ import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.common.Result;
 import com.lowcode.viz.common.dto.StatusRequest;
 import com.lowcode.viz.module.page.dto.PageComponentsRequest;
+import com.lowcode.viz.module.page.dto.PagePublishRequest;
 import com.lowcode.viz.module.page.dto.PageSaveRequest;
 import com.lowcode.viz.module.page.service.PageService;
+import com.lowcode.viz.module.page.service.PageVersionService;
 import com.lowcode.viz.module.page.vo.PageDetailVO;
 import com.lowcode.viz.module.page.vo.PageOptionVO;
+import com.lowcode.viz.module.page.vo.PageVersionDetailVO;
+import com.lowcode.viz.module.page.vo.PageVersionVO;
 import com.lowcode.viz.module.page.vo.PageVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +40,8 @@ import java.util.List;
 public class PageController {
 
     private final PageService pageService;
+
+    private final PageVersionService pageVersionService;
 
     /** 分页查询页面 */
     @Operation(summary = "页面分页列表")
@@ -98,6 +104,45 @@ public class PageController {
     public Result<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
         pageService.updateStatus(id, request.getStatus());
         return Result.success();
+    }
+
+    /** 发布页面：生成整页快照并写入新版本（无组件时允许发布，message 提示） */
+    @Operation(summary = "发布页面")
+    @PostMapping("/{id}/publish")
+    @PreAuthorize("hasAuthority('page:publish')")
+    public Result<PageVersionVO> publish(@PathVariable Long id,
+                                         @Valid @RequestBody(required = false) PagePublishRequest request) {
+        PageVersionVO version = pageVersionService.publish(id, request == null ? null : request.getRemark());
+        Result<PageVersionVO> result = Result.success(version);
+        if (pageService.componentCount(id) == 0) {
+            result.setMessage("页面暂无组件");
+        }
+        return result;
+    }
+
+    /** 发布版本列表（倒序） */
+    @Operation(summary = "页面发布版本列表")
+    @GetMapping("/{id}/versions")
+    @PreAuthorize("hasAuthority('page:list')")
+    public Result<List<PageVersionVO>> versions(@PathVariable Long id) {
+        return Result.success(pageVersionService.list(id));
+    }
+
+    /** 发布版本详情（含解析后的快照 JSON） */
+    @Operation(summary = "页面发布版本详情")
+    @GetMapping("/{id}/versions/{versionId}")
+    @PreAuthorize("hasAuthority('page:list')")
+    public Result<PageVersionDetailVO> versionDetail(@PathVariable Long id,
+                                                     @PathVariable Long versionId) {
+        return Result.success(pageVersionService.detail(id, versionId));
+    }
+
+    /** 按发布版本恢复页面 */
+    @Operation(summary = "恢复页面版本")
+    @PostMapping("/{id}/versions/{versionId}/restore")
+    @PreAuthorize("hasAuthority('page:edit')")
+    public Result<PageDetailVO> restore(@PathVariable Long id, @PathVariable Long versionId) {
+        return Result.success(pageVersionService.restore(id, versionId));
     }
 
     /** 页面下拉选项（登录即可） */

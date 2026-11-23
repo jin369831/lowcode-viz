@@ -47,7 +47,11 @@ VALUES (1, 0, '工作台', 'C', '/workbench', 'workbench/index', 'workbench:view
        (26, 8, '角色新增', 'F', NULL, NULL, 'system:role:add', NULL, 1, 0, 1, 0, 'system'),
        (27, 8, '角色修改', 'F', NULL, NULL, 'system:role:edit', NULL, 2, 0, 1, 0, 'system'),
        (28, 8, '角色删除', 'F', NULL, NULL, 'system:role:remove', NULL, 3, 0, 1, 0, 'system'),
-       (29, 6, '字典管理', 'C', '/system/dict', 'system/dict/index', 'system:dict:list', 'BookOutlined', 4, 0, 1, 0, 'system');
+       (29, 6, '字典管理', 'C', '/system/dict', 'system/dict/index', 'system:dict:list', 'BookOutlined', 4, 0, 1, 0, 'system'),
+       (30, 4, '分享查看', 'F', NULL, NULL, 'share:list', NULL, 6, 0, 1, 0, 'system'),
+       (31, 4, '分享新增', 'F', NULL, NULL, 'share:add', NULL, 7, 0, 1, 0, 'system'),
+       (32, 4, '分享修改', 'F', NULL, NULL, 'share:edit', NULL, 8, 0, 1, 0, 'system'),
+       (33, 4, '分享删除', 'F', NULL, NULL, 'share:remove', NULL, 9, 0, 1, 0, 'system');
 
 -- ADMIN：全部权限
 INSERT INTO sys_role_menu (role_id, menu_id)
@@ -58,7 +62,8 @@ INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 2, id FROM sys_menu
 WHERE perms IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset:list', 'dataset:add',
                 'dataset:edit', 'dataset:remove', 'page:list', 'page:add', 'page:edit', 'page:remove',
-                'page:publish', 'designer:view', 'template:list');
+                'page:publish', 'designer:view', 'template:list',
+                'share:list', 'share:add', 'share:edit', 'share:remove');
 
 -- VIEWER：工作台、页面查看
 INSERT INTO sys_role_menu (role_id, menu_id)

@@ -6,8 +6,8 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 三期**——一期（认证与权限、数据源、基础设施）、二期（数据集管理）、三期（可视化设计器：页面列表、1920×1080 画布、7 类组件、拖拽/缩放/吸附/撤销重做、属性面板、数据集字段绑定、ECharts 渲染、保存与预览）。
-> 后续按 `docs/需求与功能规划.md` 推进：页面发布/分享 → 查看端 → 系统管理。
+> 当前进度：**P0 四期**——一期（认证与权限、数据源、基础设施）、二期（数据集管理）、三期（可视化设计器）、四期（发布快照与版本、分享链接、公开查看端与大屏）。
+> 后续按 `docs/需求与功能规划.md` 推进：系统管理补全 → 模板市场与复用 → 部署与测试。
 
 ---
 
@@ -21,7 +21,8 @@
 │   ├── 需求与功能规划.md          功能范围、数据模型、里程碑
 │   ├── 接口约定-P0一期.md         P0 一期前端/后端接口契约
 │   ├── 接口约定-P0二期.md         P0 二期（数据集）接口契约
-│   └── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
+│   ├── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
+│   └── 接口约定-P0四期.md         P0 四期（发布/分享/查看端）接口契约
 ├── backend/                       Spring Boot 后端
 │   ├── pom.xml
 │   └── src/
@@ -32,7 +33,8 @@
 │       │   ├── module/
 │       │   │   ├── auth/          登录、当前用户、修改密码
 │       │   │   ├── dataset/       数据集（SQL 校验、预览、字段/参数）
-│       │   │   ├── page/          可视化页面与组件（整页保存、快照式替换）
+│       │   │   ├── page/          可视化页面与组件（整页保存、发布快照、版本回滚）
+│       │   │   ├── share/         分享链接与公开查看端（token、密码票据、取数授权）
 │       │   │   ├── system/        用户、角色、菜单（RBAC）
 │       │   │   └── health/        健康检查
 │       │   └── datasource/        数据源管理与连接测试
@@ -40,15 +42,16 @@
 │       └── test/                  H2 测试配置与单元/集成测试
 ├── frontend/                      Vue 3 前端
 │   ├── src/
-│   │   ├── api/                   auth / user / role / datasource / dataset / page 接口
-│   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）
+│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view 接口
+│   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）、designer/PageRenderer（等比缩放渲染）、share/分享与版本弹窗
+│   │   ├── composables/            useDatasetPreview（按数据集缓存取数）
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
 │   │   ├── stores/                Pinia（用户、权限码）
 │   │   ├── types/                 接口类型定义
-│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / format
-│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、用户、角色、占位页、404
+│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / view / format
+│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、用户、角色、公开查看页、大屏、占位页、404
 │   └── vite.config.ts             /api 代理到 8080
 └── .tools/                        本地工具链（已 gitignore）
 ```
@@ -134,10 +137,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 90 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 119 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 5 个文件 / 121 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 6 个文件 / 163 个用例通过 |
 
 浏览器端到端验证（H2 演示模式）：
 
@@ -148,6 +151,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 5. 权限校验：viewer 只看到「工作台 / 页面设计」，直接访问 `/system/user` 被守卫重定向回工作台；`GET /api/system/users` 返回 403。designer 无「系统管理」菜单，新建数据源接口返回 403。
 6. 数据集：新建 H2 数据源「演示H2库」→ 测试连接成功（H2 2.2.224）→ 新建 SQL 数据集（`select '华东' as region, 120 as amount union all …`）→ 预览 3 行并自动生成字段（REGION 维度 / AMOUNT 指标）→ 保存 → 编辑（已保存预览、改名、更新时间刷新）→ 停用/启用；非法 SQL `delete from sys_user` 预览返回「SQL 校验失败：仅允许单条 SELECT 或 WITH 查询」。
 7. 可视化设计器：`/page` 新建「区域销售大屏」→ 组件库添加柱状图 / 饼图 / 指标卡 → 属性面板选数据集「区域月度销售额」、维度 `REGION`、指标 `AMOUNT`(求和)、行数上限 100 → 刷新预览数据回显「聚合结果：810」→ 拖拽移动（10px 吸附）、`Ctrl+Z` / `Ctrl+Y` 撤销重做 → 保存（列表显示组件数 3）→ 刷新页面后布局与绑定完整还原 → 预览页渲染柱状图 + 饼图 + 指标卡。
+8. 发布与分享：页面「发布」填写备注 → 生成 v1 快照；「分享」新建公开链接与密码链接 → 复制链接；退出登录（清空 localStorage）后访问 `/view/{公开token}` 正常渲染图表与指标卡，访问密码链接先显示密码卡片，错误密码提示「访问密码错误」，正确密码后渲染，F5 仍可见（sessionStorage 票据）；`/screen/{pageId}` 未登录被重定向登录页，登录后全屏、Esc 退出。
 
 ---
 
@@ -193,8 +197,17 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 | PUT | `/api/pages/{id}/components` | `page:edit` | 整体替换组件（先删后插，事务） |
 | PUT | `/api/pages/{id}/status` | `page:edit` | 启用/停用 |
 | GET | `/api/pages/options` | 登录 | 页面下拉选项 |
+| POST | `/api/pages/{id}/publish` | `page:publish` | 发布当前页面为快照版本 |
+| GET | `/api/pages/{id}/versions` | `page:list` | 版本列表 |
+| GET | `/api/pages/{id}/versions/{versionId}` | `page:list` | 版本快照详情 |
+| POST | `/api/pages/{id}/versions/{versionId}/restore` | `page:edit` | 用历史版本还原当前页面 |
+| GET/POST | `/api/shares` | `share:list/add` | 分享列表（按 pageId）/ 新建（公开或密码） |
+| PUT/DELETE | `/api/shares/{id}` | `share:edit/remove` | 修改（启停、密码、有效期）/ 逻辑删除 |
+| GET | `/api/view/{token}` | 公开 | 查看分享页快照（密码模式需 `X-View-Ticket`） |
+| POST | `/api/view/{token}/verify` | 公开 | 校验访问密码，返回 30 分钟票据 |
+| POST | `/api/view/{token}/datasets/{id}/preview` | 公开 | 查看端取数（仅限快照引用过的数据集） |
 
-完整字段与权限码见 `docs/接口约定-P0一期.md`、`docs/接口约定-P0二期.md`、`docs/接口约定-P0三期.md`。
+完整字段与权限码见 `docs/接口约定-P0一期.md` ~ `docs/接口约定-P0四期.md`。
 
 ### 数据集 SQL 安全规则
 
@@ -207,12 +220,11 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 ## 后续计划
 
-按 `docs/需求与功能规划.md` 的 P0 清单推进（一期、二期、三期已完成）：
+按 `docs/需求与功能规划.md` 的 P0 清单推进（一期、二期、三期、四期已完成）：
 
-1. 页面发布与分享（发布快照、版本回滚、分享链接/密码/有效期、二维码、iframe）—— 契约见 `docs/接口约定-P0四期.md`
-2. 查看端（公开访问 `/view/:token`、全屏大屏、定时刷新、筛选联动）
-3. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
-4. 模板市场与页面模板复用
+1. 系统管理补全（操作日志、字典、参数、角色-菜单授权界面）
+2. 模板市场与页面模板复用
+3. 导出（PNG / Excel）、访问统计与部署验证（Nginx + Docker Compose）
 5. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
 
 ## 协作约定

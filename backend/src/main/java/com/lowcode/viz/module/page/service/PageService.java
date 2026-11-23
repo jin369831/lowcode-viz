@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lowcode.viz.common.BusinessException;
 import com.lowcode.viz.common.PageResult;
 import com.lowcode.viz.module.page.dto.PageComponentRequest;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -76,11 +79,72 @@ public class PageService {
     /** 页面详情：含组件列表 */
     public PageDetailVO get(Long id) {
         VizPage page = requirePage(id);
-        List<VizComponent> components = componentMapper.selectList(new LambdaQueryWrapper<VizComponent>()
-                .eq(VizComponent::getPageId, id)
-                .orderByAsc(VizComponent::getSortNo)
-                .orderByAsc(VizComponent::getId));
-        return toDetailVO(page, components);
+        return toDetailVO(page, listComponents(id));
+    }
+
+    /**
+     * 生成发布快照：page 节点来自数据库当前页面信息，components 来自数据库当前组件。
+     * <p>结构：{@code {page:{id,name,description,canvas}, components:[{uid,compType,...}]}}。</p>
+     */
+    public ObjectNode buildSnapshot(Long pageId) {
+        VizPage page = requirePage(pageId);
+
+        ObjectNode root = objectMapper.createObjectNode();
+        ObjectNode pageNode = root.putObject("page");
+        pageNode.put("id", page.getId());
+        pageNode.put("name", page.getName());
+        pageNode.put("description", page.getDescription());
+        JsonNode canvas = readJson(page.getCanvasJson());
+        if (canvas == null) {
+            pageNode.putNull("canvas");
+        } else {
+            pageNode.set("canvas", canvas);
+        }
+
+        ArrayNode componentsNode = root.putArray("components");
+        for (VizComponent component : listComponents(pageId)) {
+            componentsNode.add(objectMapper.valueToTree(toComponentVO(component)));
+        }
+        return root;
+    }
+
+    /**
+     * 把发布快照写回页面：页面基础信息 + 组件整体重建。
+     * <p>用于版本恢复；快照缺失 page 节点时按非法数据拒绝。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PageDetailVO applySnapshot(Long pageId, JsonNode snapshot) {
+        requirePage(pageId);
+        JsonNode pageNode = snapshot == null ? null : snapshot.get("page");
+        if (pageNode == null || !pageNode.isObject()) {
+            throw new BusinessException("发布快照数据无效");
+        }
+
+        VizPage update = new VizPage();
+        update.setId(pageId);
+        if (pageNode.hasNonNull("name")) {
+            update.setName(pageNode.get("name").asText());
+        }
+        update.setDescription(pageNode.hasNonNull("description")
+                ? pageNode.get("description").asText() : null);
+        if (pageNode.has("canvas")) {
+            JsonNode canvas = pageNode.get("canvas");
+            update.setCanvasJson(canvas == null || canvas.isNull() ? null : toJson(canvas, "canvas"));
+        }
+        pageMapper.updateById(update);
+
+        List<PageComponentRequest> components = new ArrayList<>();
+        JsonNode componentsNode = snapshot.get("components");
+        if (componentsNode != null && componentsNode.isArray()) {
+            int index = 0;
+            for (JsonNode node : componentsNode) {
+                components.add(toComponentRequest(node, index));
+                index++;
+            }
+        }
+        replaceComponents(pageId, components);
+        log.info("按发布快照恢复页面: pageId={}, componentCount={}", pageId, components.size());
+        return get(pageId);
     }
 
     /** 新建页面：可同时带组件 */
@@ -212,10 +276,35 @@ public class PageService {
     }
 
     /** 统计页面组件数量 */
-    private int componentCount(Long pageId) {
+    public int componentCount(Long pageId) {
         Long count = componentMapper.selectCount(new LambdaQueryWrapper<VizComponent>()
                 .eq(VizComponent::getPageId, pageId));
         return count == null ? 0 : count.intValue();
+    }
+
+    /** 按展示顺序读取页面组件 */
+    private List<VizComponent> listComponents(Long pageId) {
+        return componentMapper.selectList(new LambdaQueryWrapper<VizComponent>()
+                .eq(VizComponent::getPageId, pageId)
+                .orderByAsc(VizComponent::getSortNo)
+                .orderByAsc(VizComponent::getId));
+    }
+
+    /** 快照中的组件节点 -> 组件保存请求（用于版本恢复） */
+    private PageComponentRequest toComponentRequest(JsonNode node, int index) {
+        PageComponentRequest request = new PageComponentRequest();
+        request.setUid(node.path("uid").asText());
+        request.setCompType(node.path("compType").asText());
+        request.setName(node.hasNonNull("name") ? node.get("name").asText() : null);
+        request.setX(node.path("x").asInt(0));
+        request.setY(node.path("y").asInt(0));
+        request.setW(node.path("w").asInt(0));
+        request.setH(node.path("h").asInt(0));
+        request.setZIndex(node.hasNonNull("zIndex") ? node.get("zIndex").asInt() : index);
+        request.setProps(node.get("props"));
+        request.setData(node.get("data"));
+        request.setSortNo(node.hasNonNull("sortNo") ? node.get("sortNo").asInt() : index);
+        return request;
     }
 
     private PageVO toPageVO(VizPage page, int componentCount) {

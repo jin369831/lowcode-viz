@@ -22,6 +22,18 @@ public class JwtUtil {
     /** 自定义 claim：用户角色列表 */
     public static final String CLAIM_ROLES = "roles";
 
+    /** 自定义 claim：令牌类型（区分登录令牌与分享查看票据） */
+    public static final String CLAIM_TOKEN_TYPE = "typ";
+
+    /** 令牌类型：分享查看票据 */
+    public static final String TOKEN_TYPE_VIEW = "view";
+
+    /** 分享查看票据前缀：subject = view-share:{shareId} */
+    private static final String VIEW_TICKET_SUBJECT_PREFIX = "view-share:";
+
+    /** 分享查看票据有效期（分钟） */
+    private static final long VIEW_TICKET_MINUTES = 30;
+
     private final SecretKey secretKey;
 
     private final long expireMinutes;
@@ -85,5 +97,46 @@ public class JwtUtil {
             return (List<String>) list;
         }
         return List.of();
+    }
+
+    /**
+     * 签发分享查看票据。
+     * <p>无状态：subject 绑定 shareId，claim typ=view，HS256 签名，有效期 30 分钟。</p>
+     *
+     * @param shareId 分享 id
+     * @return 紧凑格式的 JWT 票据
+     */
+    public String generateViewTicket(Long shareId) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(VIEW_TICKET_SUBJECT_PREFIX + shareId)
+                .claim(CLAIM_TOKEN_TYPE, TOKEN_TYPE_VIEW)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(VIEW_TICKET_MINUTES, ChronoUnit.MINUTES)))
+                .signWith(secretKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    /**
+     * 校验分享查看票据：签名有效、未过期、类型为 view、且绑定到指定分享。
+     *
+     * @param ticket  请求头 X-View-Ticket 中的票据
+     * @param shareId 期望的分享 id
+     * @return 校验通过返回 true
+     */
+    public boolean isValidViewTicket(String ticket, Long shareId) {
+        if (ticket == null || ticket.isBlank() || shareId == null) {
+            return false;
+        }
+        try {
+            Claims claims = parseToken(ticket);
+            Date expiration = claims.getExpiration();
+            return TOKEN_TYPE_VIEW.equals(claims.get(CLAIM_TOKEN_TYPE))
+                    && (VIEW_TICKET_SUBJECT_PREFIX + shareId).equals(claims.getSubject())
+                    && expiration != null && expiration.after(new Date());
+        } catch (RuntimeException e) {
+            // 签名错误、格式非法、已过期等统一视为无效票据
+            return false;
+        }
     }
 }

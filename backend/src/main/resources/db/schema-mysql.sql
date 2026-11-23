@@ -227,6 +227,50 @@ CREATE TABLE IF NOT EXISTS `viz_component`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='页面组件实例表';
 
+-- ------------------------------------------------------------
+-- 页面发布快照（版本）与分享链接（P0 四期）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `viz_page_version`
+(
+    `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `page_id`       BIGINT       NOT NULL COMMENT '页面 id',
+    `version_no`    INT          NOT NULL COMMENT '页面内递增版本号，从 1 开始',
+    `snapshot_json` LONGTEXT COMMENT '发布时刻整页快照 {page:{...},components:[...]}',
+    `remark`        VARCHAR(255) DEFAULT NULL COMMENT '发布备注',
+    `published_by`  BIGINT       DEFAULT NULL COMMENT '发布人用户 id',
+    `published_at`  DATETIME     DEFAULT NULL COMMENT '发布时间',
+    `deleted`       TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`     VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`     VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_page_version` (`page_id`, `version_no`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='页面发布版本表';
+
+CREATE TABLE IF NOT EXISTS `viz_share`
+(
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `page_id`     BIGINT       NOT NULL COMMENT '页面 id',
+    `version_id`  BIGINT       NOT NULL COMMENT '固定的发布版本 id',
+    `token`       VARCHAR(64)  NOT NULL COMMENT '随机 URL-safe 访问令牌，全局唯一',
+    `access_mode` VARCHAR(16)  NOT NULL DEFAULT 'PUBLIC' COMMENT '访问模式：PUBLIC/PASSWORD',
+    `password`    VARCHAR(128) DEFAULT NULL COMMENT 'PASSWORD 模式的 BCrypt 密码哈希',
+    `expire_at`   DATETIME     DEFAULT NULL COMMENT '过期时间，NULL 表示永久',
+    `enabled`     TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `view_count`  BIGINT       NOT NULL DEFAULT 0 COMMENT '成功访问次数',
+    `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_share_token` (`token`),
+    KEY `idx_share_page` (`page_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='页面分享链接表';
+
 -- ============================================================
 -- 种子数据
 -- 密码明文均为 123456（BCrypt 哈希见下）；生产环境请替换
@@ -283,7 +327,11 @@ VALUES (10, 2, '数据源新增', 'F', 'datasource:add', 1, 0, 1, 0, 'system'),
        (25, 7, '重置密码', 'F', 'system:user:resetPwd', 4, 0, 1, 0, 'system'),
        (26, 8, '角色新增', 'F', 'system:role:add', 1, 0, 1, 0, 'system'),
        (27, 8, '角色修改', 'F', 'system:role:edit', 2, 0, 1, 0, 'system'),
-       (28, 8, '角色删除', 'F', 'system:role:remove', 3, 0, 1, 0, 'system')
+       (28, 8, '角色删除', 'F', 'system:role:remove', 3, 0, 1, 0, 'system'),
+       (30, 4, '分享查看', 'F', 'share:list', 6, 0, 1, 0, 'system'),
+       (31, 4, '分享新增', 'F', 'share:add', 7, 0, 1, 0, 'system'),
+       (32, 4, '分享修改', 'F', 'share:edit', 8, 0, 1, 0, 'system'),
+       (33, 4, '分享删除', 'F', 'share:remove', 9, 0, 1, 0, 'system')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
 
 -- ADMIN：全部权限
@@ -296,7 +344,8 @@ SELECT 2, `id` FROM `sys_menu`
 WHERE `deleted` = 0
   AND (`perms` IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset:list', 'dataset:add',
                    'dataset:edit', 'dataset:remove', 'page:list', 'page:add', 'page:edit', 'page:remove',
-                   'page:publish', 'designer:view', 'template:list'));
+                   'page:publish', 'designer:view', 'template:list',
+                   'share:list', 'share:add', 'share:edit', 'share:remove'));
 
 -- VIEWER：工作台、页面查看
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)

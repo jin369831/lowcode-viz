@@ -66,10 +66,11 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        // 登录、健康检查、接口文档等公开接口
+                        // 登录、健康检查、接口文档、分享查看端（公开）等接口
                         .requestMatchers("/api/auth/login", "/api/health", "/actuator/health",
                                 "/doc.html", "/webjars/**", "/favicon.ico",
-                                "/swagger-ui/**", "/v3/api-docs/**", "/error")
+                                "/swagger-ui/**", "/v3/api-docs/**", "/error",
+                                "/api/view/**")
                         .permitAll()
                         .anyRequest().authenticated())
                 // 认证 / 授权失败统一返回 JSON

@@ -21,6 +21,20 @@ const WHITE_LIST = ['/login', '/404']
 
 const routes: RouteRecordRaw[] = [
   {
+    // 公开查看端：无需登录（分享链接访问），使用独立的 axios 实例，不参与登录守卫
+    path: '/view/:token',
+    name: 'viewPage',
+    component: () => import('@/views/ViewPageView.vue'),
+    meta: { title: '页面查看', requiresAuth: false },
+  },
+  {
+    // 大屏预览：登录态，但放在 BasicLayout 之外以隐藏左侧菜单
+    path: '/screen/:pageId',
+    name: 'screen',
+    component: () => import('@/views/ScreenView.vue'),
+    meta: { title: '大屏预览', permission: 'page:list' },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
@@ -136,6 +150,12 @@ router.beforeEach(async (to) => {
   // 白名单页面与显式声明 requiresAuth: false 的页面无需登录
   const isPublic = WHITE_LIST.includes(to.path) || to.meta.requiresAuth === false
   const token = getToken()
+
+  // 公开路由（分享查看端 / 404）直接放行：即使本地残留过期 token 也不触发 /auth/me，
+  // 否则 fetchMe 失败会把匿名访问者踢到登录页，破坏分享链接的语义
+  if (isPublic && to.path !== '/login') {
+    return true
+  }
 
   if (!token) {
     return isPublic ? true : { path: '/login', query: { redirect: to.fullPath } }

@@ -5,23 +5,36 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Delete,
   EditPen,
+  Monitor,
   Plus,
+  Promotion,
   Refresh,
   Search,
+  Share,
+  MoreFilled,
   SwitchButton,
+  Timer,
 } from '@element-plus/icons-vue'
-import { listPages, removePage, updatePageStatus } from '@/api/page'
+import { listPages, publishPage, removePage, updatePageStatus } from '@/api/page'
+import ShareDialog from '@/components/share/ShareDialog.vue'
+import VersionDialog from '@/components/share/VersionDialog.vue'
 import { useUserStore } from '@/stores/user'
 import { hasPerm } from '@/utils/permissions'
 import type { PageListQuery, PageVO } from '@/types/api'
 
-/** 页面列表：关键字 / 状态筛选 + 新建、设计、启停、删除 */
+/** 页面列表：关键字 / 状态筛选 + 新建、设计、发布、版本、分享、大屏、启停、删除 */
 const router = useRouter()
 const userStore = useUserStore()
 
 const canAdd = computed(() => hasPerm(userStore.permissions, 'page:add'))
 const canEdit = computed(() => hasPerm(userStore.permissions, 'page:edit'))
 const canRemove = computed(() => hasPerm(userStore.permissions, 'page:remove'))
+/** 发布：兼容契约的 page:edit 与后端实际使用的 page:publish */
+const canPublish = computed(
+  () => hasPerm(userStore.permissions, 'page:publish') || canEdit.value,
+)
+/** 版本列表只需 page:list；还原需要 page:edit */
+const canViewVersions = computed(() => hasPerm(userStore.permissions, 'page:list'))
 
 const loading = ref(false)
 const list = ref<PageVO[]>([])
@@ -32,6 +45,14 @@ const query = reactive({
   pageNum: 1,
   pageSize: 10,
 })
+
+/** 发布中的页面 id（按钮 loading 态） */
+const publishingId = ref<number | null>(null)
+/** 分享 / 版本弹窗的目标页面 */
+const shareTarget = ref<PageVO | null>(null)
+const shareVisible = ref(false)
+const versionTarget = ref<PageVO | null>(null)
+const versionVisible = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -83,6 +104,80 @@ function goDesigner(raw: unknown): void {
   // el-table 插槽的 row 类型为 Record<PropertyKey, any>，统一收敛为 PageVO
   const row = raw as PageVO
   void router.push(`/designer/${row.id}`)
+}
+
+/** 发布页面：提示填写版本备注，成功后刷新列表（组件数不变但更新时间会变） */
+async function handlePublish(raw: unknown): Promise<void> {
+  const row = raw as PageVO
+  let remark = ''
+  try {
+    const result = await ElMessageBox.prompt(
+      '发布会把当前页面内容保存为一个新版本，可填写本次发布说明：',
+      `发布页面「${row.name}」`,
+      {
+        confirmButtonText: '发布',
+        cancelButtonText: '取消',
+        inputPlaceholder: '版本备注（可留空）',
+        inputValidator: (value: string) =>
+          (value ?? '').length <= 255 || '备注不能超过 255 个字符',
+      },
+    )
+    remark = (result.value ?? '').trim()
+  } catch {
+    return
+  }
+  publishingId.value = row.id
+  try {
+    const version = await publishPage(row.id, remark)
+    const versionText =
+      version && typeof version.versionNo === 'number' ? `v${version.versionNo}` : '新版本'
+    ElMessage.success(`发布成功（${versionText}）`)
+    await load()
+  } catch {
+    // 错误提示由 request 拦截器统一处理
+  } finally {
+    publishingId.value = null
+  }
+}
+
+/** 打开分享管理弹窗 */
+function openShare(raw: unknown): void {
+  const row = raw as PageVO
+  shareTarget.value = row
+  shareVisible.value = true
+}
+
+/** 打开版本管理弹窗 */
+function openVersions(raw: unknown): void {
+  const row = raw as PageVO
+  versionTarget.value = row
+  versionVisible.value = true
+}
+
+/** 新窗口打开大屏预览（/screen/:pageId，隐藏菜单） */
+function openScreen(raw: unknown): void {
+  const row = raw as PageVO
+  const href = router.resolve(`/screen/${row.id}`).href
+  window.open(href, '_blank')
+}
+/** 「更多」下拉命令：版本记录 / 大屏预览 / 启停 / 删除 */
+function handleMoreCommand(command: string, raw: unknown): void {
+  switch (command) {
+    case 'versions':
+      openVersions(raw)
+      break
+    case 'screen':
+      openScreen(raw)
+      break
+    case 'toggle':
+      void handleToggleStatus(raw)
+      break
+    case 'remove':
+      void handleDelete(raw)
+      break
+    default:
+      break
+  }
 }
 
 async function handleToggleStatus(raw: unknown): Promise<void> {
@@ -181,36 +276,36 @@ onMounted(() => {
 
     <el-card shadow="never" class="page__table-card">
       <el-table v-loading="loading" :data="list" border stripe>
-        <el-table-column label="名称" min-width="180" show-overflow-tooltip>
+        <el-table-column label="名称" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <el-button link type="primary" @click="goDesigner(row)">
               {{ row.name }}
             </el-button>
           </template>
         </el-table-column>
-        <el-table-column label="描述" min-width="200" show-overflow-tooltip>
+        <el-table-column label="描述" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.description || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="组件数" width="100" align="center">
+        <el-table-column label="组件数" width="80" align="center">
           <template #default="{ row }">
             {{ typeof row.componentCount === 'number' ? row.componentCount : '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="80">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
               {{ row.status === 1 ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="更新时间" width="170">
+        <el-table-column label="更新时间" width="160">
           <template #default="{ row }">
             {{ row.updateTime || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="canEdit"
@@ -222,23 +317,47 @@ onMounted(() => {
               设计
             </el-button>
             <el-button
-              v-if="canEdit"
+              v-if="canPublish"
               link
-              type="warning"
-              :icon="SwitchButton"
-              @click="handleToggleStatus(row)"
+              type="success"
+              :icon="Promotion"
+              :loading="publishingId === row.id"
+              @click="handlePublish(row)"
             >
-              {{ row.status === 1 ? '停用' : '启用' }}
+              发布
             </el-button>
             <el-button
-              v-if="canRemove"
+              v-if="canEdit"
               link
-              type="danger"
-              :icon="Delete"
-              @click="handleDelete(row)"
+              type="primary"
+              :icon="Share"
+              @click="openShare(row)"
             >
-              删除
+              分享
             </el-button>
+            <el-dropdown
+              v-if="canViewVersions || canEdit || canRemove"
+              trigger="click"
+              @command="(command: string) => handleMoreCommand(command, row)"
+            >
+              <el-button link type="info" :icon="MoreFilled">更多</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-if="canViewVersions" command="versions" :icon="Timer">
+                    版本记录
+                  </el-dropdown-item>
+                  <el-dropdown-item command="screen" :icon="Monitor">
+                    大屏预览
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="canEdit" command="toggle" :icon="SwitchButton">
+                    {{ row.status === 1 ? '停用' : '启用' }}
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="canRemove" command="remove" :icon="Delete" divided>
+                    删除
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -259,6 +378,21 @@ onMounted(() => {
         />
       </div>
     </el-card>
+
+    <ShareDialog
+      v-if="shareTarget"
+      v-model="shareVisible"
+      :page-id="shareTarget.id"
+      :page-name="shareTarget.name"
+    />
+    <VersionDialog
+      v-if="versionTarget"
+      v-model="versionVisible"
+      :page-id="versionTarget.id"
+      :page-name="versionTarget.name"
+      :can-edit="canEdit"
+      @restored="load"
+    />
   </div>
 </template>
 

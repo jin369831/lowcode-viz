@@ -426,3 +426,104 @@ export interface PageOption {
   id: number
   name: string
 }
+
+/* ------------------ 发布 / 版本 / 分享 / 查看端（P0 四期） ------------------ */
+
+/** 分享访问模式：公开 / 密码访问 */
+export type ShareAccessMode = 'PUBLIC' | 'PASSWORD'
+
+/** 页面版本列表行（GET /api/pages/{id}/versions） */
+export interface PageVersionVO {
+  id: number
+  versionNo: number
+  remark: string | null
+  /** 发布人 id（契约列表项含，可能为 null） */
+  publishedBy?: number | null
+  /** 发布人昵称 */
+  publishedByName?: string | null
+  /** 发布时间 yyyy-MM-dd HH:mm:ss */
+  publishedAt: string
+}
+
+/** 版本快照中的页面信息（snapshot_json.page，canvasJson 为字符串） */
+export interface PageSnapshotMeta {
+  id: number
+  name: string
+  description: string | null
+  /** 画布配置的 JSON 字符串（需 parseCanvasJson 解析） */
+  canvasJson: string
+}
+
+/** 版本快照（GET /api/pages/{id}/versions/{versionId} 的 data.snapshot） */
+export interface PageSnapshot {
+  page: PageSnapshotMeta
+  components: PageComponent[]
+}
+
+/** 版本详情（GET /api/pages/{id}/versions/{versionId}） */
+export interface PageVersionDetailVO {
+  id: number
+  versionNo: number
+  remark: string | null
+  publishedAt: string
+  snapshot: PageSnapshot
+}
+
+/** 发布入参（POST /api/pages/{id}/publish） */
+export interface PagePublishPayload {
+  remark?: string | null
+}
+
+/** 分享链接行（GET /api/shares?pageId=） */
+export interface ShareVO {
+  id: number
+  token: string
+  accessMode: ShareAccessMode
+  /** 过期时间 yyyy-MM-dd HH:mm:ss，null 表示永久 */
+  expireAt: string | null
+  /** 是否启用（后端 tinyint，可能是 0/1） */
+  enabled: boolean | number
+  viewCount: number
+  /** 关联的版本号 */
+  versionNo?: number | null
+  createTime?: string | null
+}
+
+/** 新建分享入参（POST /api/shares） */
+export interface ShareCreatePayload {
+  pageId: number
+  /** 为空表示使用最新发布版本 */
+  versionId?: number | null
+  accessMode: ShareAccessMode
+  /** accessMode=PASSWORD 时必填，4-32 位 */
+  password?: string | null
+  /** 过期时间，空表示永久 */
+  expireAt?: string | null
+}
+
+/** 修改分享入参（PUT /api/shares/{id}） */
+export interface ShareUpdatePayload {
+  accessMode?: ShareAccessMode
+  password?: string | null
+  expireAt?: string | null
+  enabled?: boolean | number
+}
+
+/** 公开查看端内容（GET /api/view/{token}） */
+export interface ViewPageVO {
+  page: PageSnapshotMeta
+  /** 密码未验证时契约保证不含 components，故这里可能缺省 */
+  components?: PageComponent[]
+  /** 快照版本号 */
+  snapshotVersion: number
+  publishedAt: string
+  /** 是否为密码模式且尚未验证 */
+  needPassword: boolean
+  expireAt: string | null
+}
+
+/** 密码校验结果（POST /api/view/{token}/verify） */
+export interface ViewVerifyResult {
+  /** 访问票据，后续请求头 X-View-Ticket */
+  ticket: string
+}

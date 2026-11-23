@@ -5,6 +5,8 @@ import type {
   PageOption,
   PagePayload,
   PageResult,
+  PageVersionDetailVO,
+  PageVersionVO,
   PageVO,
 } from '@/types/api'
 
@@ -71,5 +73,40 @@ export function pageOptions(): Promise<PageOption[]> {
   return request<PageOption[]>({
     url: '/pages/options',
     method: 'get',
+  })
+}
+
+/* ---------------------- 发布与版本（P0 四期） ---------------------- */
+
+/** 发布页面（POST /api/pages/{id}/publish），返回新生成的版本 */
+export function publishPage(id: number, remark?: string | null): Promise<PageVersionVO> {
+  return request<PageVersionVO>({
+    url: `/pages/${id}/publish`,
+    method: 'post',
+    data: { remark: remark?.trim() ? remark.trim() : null },
+  })
+}
+
+/** 版本列表（GET /api/pages/{id}/versions），按版本号倒序 */
+export function listPageVersions(id: number): Promise<PageVersionVO[]> {
+  return request<PageVersionVO[]>({
+    url: `/pages/${id}/versions`,
+    method: 'get',
+  })
+}
+
+/** 版本详情，data.snapshot 为解析后的 JSON 对象（GET /api/pages/{id}/versions/{versionId}） */
+export function getPageVersion(id: number, versionId: number): Promise<PageVersionDetailVO> {
+  return request<PageVersionDetailVO>({
+    url: `/pages/${id}/versions/${versionId}`,
+    method: 'get',
+  })
+}
+
+/** 还原指定版本（POST /api/pages/{id}/versions/{versionId}/restore），返回还原后的页面详情 */
+export function restorePageVersion(id: number, versionId: number): Promise<PageDetailVO> {
+  return request<PageDetailVO>({
+    url: `/pages/${id}/versions/${versionId}/restore`,
+    method: 'post',
   })
 }

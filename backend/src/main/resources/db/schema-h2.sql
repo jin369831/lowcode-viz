@@ -3,6 +3,8 @@
 -- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
 -- ============================================================
 
+DROP TABLE IF EXISTS viz_share;
+DROP TABLE IF EXISTS viz_page_version;
 DROP TABLE IF EXISTS viz_component;
 DROP TABLE IF EXISTS viz_page;
 DROP TABLE IF EXISTS ds_dataset_param;
@@ -187,4 +189,43 @@ CREATE TABLE viz_component
     update_by   VARCHAR(64) DEFAULT NULL,
     update_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- P0 四期：页面发布快照（版本）与分享链接
+CREATE TABLE viz_page_version
+(
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    page_id       BIGINT       NOT NULL,
+    version_no    INT          NOT NULL,
+    snapshot_json TEXT,
+    remark        VARCHAR(255) DEFAULT NULL,
+    published_by  BIGINT       DEFAULT NULL,
+    published_at  TIMESTAMP    DEFAULT NULL,
+    deleted       TINYINT      NOT NULL DEFAULT 0,
+    create_by     VARCHAR(64)  DEFAULT NULL,
+    create_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by     VARCHAR(64)  DEFAULT NULL,
+    update_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_page_version UNIQUE (page_id, version_no)
+);
+
+CREATE TABLE viz_share
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    page_id     BIGINT       NOT NULL,
+    version_id  BIGINT       NOT NULL,
+    token       VARCHAR(64)  NOT NULL,
+    access_mode VARCHAR(16)  NOT NULL DEFAULT 'PUBLIC',
+    password    VARCHAR(128) DEFAULT NULL,
+    expire_at   TIMESTAMP    DEFAULT NULL,
+    enabled     TINYINT      NOT NULL DEFAULT 1,
+    view_count  BIGINT       NOT NULL DEFAULT 0,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64)  DEFAULT NULL,
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64)  DEFAULT NULL,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_share_token UNIQUE (token)
+);
+
+CREATE INDEX idx_share_page ON viz_share (page_id);
 
