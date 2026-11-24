@@ -14,6 +14,7 @@ import com.lowcode.viz.module.system.mapper.SysUserMapper;
 import com.lowcode.viz.module.system.mapper.SysUserRoleMapper;
 import com.lowcode.viz.module.system.vo.RoleOptionVO;
 import com.lowcode.viz.module.system.vo.UserVO;
+import com.lowcode.viz.security.AuthCache;
 import com.lowcode.viz.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +51,8 @@ public class SysUserService {
     private final SysRoleMapper roleMapper;
 
     private final PasswordEncoder passwordEncoder;
+
+    private final AuthCache authCache;
 
     /**
      * 分页查询用户（keyword 匹配用户名/昵称，status 精确匹配）。
@@ -118,34 +121,38 @@ public class SysUserService {
         if (request.getRoleIds() != null) {
             saveRoles(user.getId(), request.getRoleIds());
         }
+        // 用户资料 / 角色变更后失效认证快照，避免旧权限继续生效
+        authCache.evict(user.getUsername());
         return toVO(requireUser(id), rolesOf(id));
     }
 
     /** 删除用户（逻辑删除），禁止删除自己 */
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        requireUser(id);
+        SysUser user = requireUser(id);
         if (Objects.equals(id, SecurityUtils.requireCurrentUser().getId())) {
             throw new BusinessException("不能删除当前登录用户");
         }
         userMapper.deleteById(id);
         userRoleMapper.delete(new LambdaQueryWrapper<SysUserRole>().eq(SysUserRole::getUserId, id));
+        authCache.evict(user.getUsername());
         log.info("删除用户: id={}", id);
     }
 
     /** 重置密码 */
     public void resetPassword(Long id, String rawPassword) {
-        requireUser(id);
+        SysUser user = requireUser(id);
         SysUser update = new SysUser();
         update.setId(id);
         update.setPassword(passwordEncoder.encode(rawPassword));
         userMapper.updateById(update);
+        authCache.evict(user.getUsername());
         log.info("重置用户密码: id={}", id);
     }
 
     /** 启停用户，禁止禁用自己 */
     public void updateStatus(Long id, Integer status) {
-        requireUser(id);
+        SysUser user = requireUser(id);
         if (Objects.equals(id, SecurityUtils.requireCurrentUser().getId()) && status != null && status == 0) {
             throw new BusinessException("不能禁用当前登录用户");
         }
@@ -153,6 +160,7 @@ public class SysUserService {
         update.setId(id);
         update.setStatus(status);
         userMapper.updateById(update);
+        authCache.evict(user.getUsername());
     }
 
     private SysUser requireUser(Long id) {

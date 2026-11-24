@@ -10,6 +10,10 @@ app:
     expire-minutes: 60
   crypto:
     aes-key: lowcode-viz-test-aes-key
+  auth:
+    # 测试环境关闭认证快照缓存：@Transactional 用例回滚后全局缓存会残留旧密码/旧权限，
+    # 缓存本身的命中/过期/失效逻辑由 AuthCacheTest 以纯单元测试覆盖。
+    cache-ttl-seconds: 0
 
 logging:
   level:

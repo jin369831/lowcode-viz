@@ -90,7 +90,7 @@ public class PageController {
     @OperLog(title = "保存页面组件", type = BusinessType.UPDATE)
     public Result<PageDetailVO> saveComponents(@PathVariable Long id,
                                                @Valid @RequestBody PageComponentsRequest request) {
-        return Result.success(pageService.saveComponents(id, request.getComponents()));
+        return Result.success(pageService.saveComponents(id, request.getComponents(), request.getVersion()));
     }
 
     /** 删除页面：组件一并逻辑删除 */

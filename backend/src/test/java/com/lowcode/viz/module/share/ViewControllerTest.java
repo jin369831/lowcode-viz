@@ -213,7 +213,9 @@ class ViewControllerTest {
         component.put("w", 600);
         component.put("h", 400);
         component.put("props", Map.of("title", "查看标题"));
-        component.put("data", Map.of("datasetId", 1));
+        component.put("data", Map.of("datasetId", 1,
+                "dimensionField", "region",
+                "metrics", List.of(Map.of("field", "amount", "agg", "SUM"))));
         return component;
     }
 

@@ -1,8 +1,13 @@
 package com.lowcode.viz.datasource.service;
 
+import com.lowcode.viz.datasource.dialect.DataSourceDialect;
+import com.lowcode.viz.datasource.dialect.DataSourceSpec;
+import com.lowcode.viz.datasource.dialect.DialectRegistry;
 import com.lowcode.viz.datasource.vo.DataSourceTestVO;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
@@ -14,6 +19,7 @@ import java.sql.SQLException;
 
 /**
  * 数据源连接测试器：直接使用 {@link DriverManager} 建立一次性连接，不进入连接池。
+ * <p>URL 拼装与参数校验全部委托给 {@link DialectRegistry} 中的方言实现，本类不再关心具体数据库类型。</p>
  * <p>安全与体验要求：</p>
  * <ul>
  *     <li>登录超时固定 5 秒，避免请求长时间挂起</li>
@@ -23,68 +29,31 @@ import java.sql.SQLException;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class DataSourceConnectionTester {
 
     /** 连接超时（秒） */
     public static final int LOGIN_TIMEOUT_SECONDS = 5;
 
-    /** 支持的数据库类型 */
-    public static final String TYPE_MYSQL = "MYSQL";
-
-    public static final String TYPE_H2 = "H2";
-
-    private static final String MYSQL_URL_TEMPLATE =
-            "jdbc:mysql://%s:%d/%s?useSSL=false&characterEncoding=utf8"
-                    + "&serverTimezone=Asia/Shanghai&connectTimeout=%d";
-
-    private static final String H2_URL_TEMPLATE = "jdbc:h2:mem:%s;MODE=MySQL;DB_CLOSE_DELAY=-1";
-
-    /**
-     * 拼接 MySQL JDBC URL（仅支持 MYSQL，类型校验在 Service 层完成）。
-     */
-    public String buildMysqlUrl(String host, Integer port, String databaseName) {
-        return String.format(MYSQL_URL_TEMPLATE, host, port, databaseName, LOGIN_TIMEOUT_SECONDS * 1000);
-    }
-
-    /**
-     * 拼接 H2 内存库 JDBC URL（演示/测试用，进程退出即销毁）。
-     */
-    public String buildH2Url(String databaseName) {
-        return String.format(H2_URL_TEMPLATE, databaseName);
-    }
+    private final DialectRegistry dialectRegistry;
 
     /**
      * 按数据源类型拼接 JDBC URL。
      */
-    public String buildUrl(String type, String host, Integer port, String databaseName) {
-        return TYPE_H2.equalsIgnoreCase(type)
-                ? buildH2Url(databaseName)
-                : buildMysqlUrl(host, port, databaseName);
+    public String buildUrl(String type, DataSourceSpec spec) {
+        return dialectRegistry.require(type).buildUrl(spec);
     }
 
     /**
-     * 按主机/端口/库名测试 MySQL 连接。
+     * 按类型测试连接：先由方言校验参数并拼装 URL，再建立一次性连接。
+     * <p>用户名为空时使用方言默认用户名（如 H2 的 sa）。</p>
      */
-    public DataSourceTestVO testMysql(String host, Integer port, String databaseName,
-                                      String username, String password) {
-        return testByUrl(buildMysqlUrl(host, port, databaseName), username, password);
-    }
-
-    /**
-     * 按库名测试 H2 内存库连接（仅演示/测试用）。
-     * <p>H2 不区分用户，用户名留空时使用默认的 sa，避免空用户名建连失败。</p>
-     */
-    public DataSourceTestVO testH2(String databaseName, String username, String password) {
-        String user = (username == null || username.isBlank()) ? "sa" : username.trim();
-        return testByUrl(buildH2Url(databaseName), user, password == null ? "" : password);
-    }
-
-    /**
-     * 按数据源类型测试连接。
-     */
-    public DataSourceTestVO testByType(String type, String host, Integer port, String databaseName,
-                                       String username, String password) {
-        return testByUrl(buildUrl(type, host, port, databaseName), username, password);
+    public DataSourceTestVO test(String type, DataSourceSpec spec) {
+        DataSourceDialect dialect = dialectRegistry.require(type);
+        dialect.validate(spec);
+        String username = StringUtils.hasText(spec.username()) ? spec.username().trim() : dialect.defaultUsername();
+        String password = spec.password() == null ? "" : spec.password();
+        return testByUrl(dialect.buildUrl(spec), username, password);
     }
 
     /**

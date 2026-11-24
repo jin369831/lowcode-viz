@@ -1,8 +1,14 @@
 package com.lowcode.viz.datasource;
 
+import com.lowcode.viz.datasource.dialect.DataSourceSpec;
+import com.lowcode.viz.datasource.dialect.DialectRegistry;
+import com.lowcode.viz.datasource.dialect.H2Dialect;
+import com.lowcode.viz.datasource.dialect.MysqlDialect;
 import com.lowcode.viz.datasource.service.DataSourceConnectionTester;
 import com.lowcode.viz.datasource.vo.DataSourceTestVO;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,12 +17,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DataSourceConnectionTesterTest {
 
-    private final DataSourceConnectionTester tester = new DataSourceConnectionTester();
+    private final DialectRegistry registry = new DialectRegistry(List.of(new MysqlDialect(), new H2Dialect()));
 
-    /** 拼接的 MySQL URL 必须带超时与时区参数 */
+    private final DataSourceConnectionTester tester = new DataSourceConnectionTester(registry);
+
+    /** 拼接的 MySQL URL 必须带超时与时区参数（由 MySQL 方言负责） */
     @Test
     void buildMysqlUrl_containsRequiredParams() {
-        String url = tester.buildMysqlUrl("127.0.0.1", 3306, "demo");
+        String url = new MysqlDialect().buildUrl(new DataSourceSpec("127.0.0.1", 3306, "demo", "root", "root"));
         assertThat(url).startsWith("jdbc:mysql://127.0.0.1:3306/demo")
                 .contains("useSSL=false")
                 .contains("characterEncoding=utf8")

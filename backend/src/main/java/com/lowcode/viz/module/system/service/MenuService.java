@@ -9,6 +9,7 @@ import com.lowcode.viz.module.system.mapper.SysMenuMapper;
 import com.lowcode.viz.module.system.mapper.SysRoleMapper;
 import com.lowcode.viz.module.system.mapper.SysRoleMenuMapper;
 import com.lowcode.viz.module.system.vo.MenuNodeVO;
+import com.lowcode.viz.security.AuthCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,8 @@ public class MenuService {
     private final SysRoleMapper roleMapper;
 
     private final SysRoleMenuMapper roleMenuMapper;
+
+    private final AuthCache authCache;
 
     /**
      * 全量菜单树：按 sort、id 升序，parentId 为 0 或父节点不存在的节点作为根。
@@ -114,6 +117,8 @@ public class MenuService {
         for (Long menuId : targetIds) {
             roleMenuMapper.insert(new SysRoleMenu(roleId, menuId));
         }
+        // 授权变更影响一批用户的权限集合，整体失效认证快照
+        authCache.evictAll();
         log.info("角色菜单授权更新: roleId={}, menuCount={}", roleId, targetIds.size());
     }
 

@@ -28,6 +28,9 @@ public class PageDetailVO {
     @Schema(description = "设计稿配置")
     private JsonNode canvas;
 
+    @Schema(description = "乐观锁版本号")
+    private Integer version;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

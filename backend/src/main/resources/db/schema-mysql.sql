@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS `viz_page`
     `description` VARCHAR(255) DEFAULT NULL COMMENT '备注',
     `canvas_json` TEXT COMMENT '设计稿尺寸与背景 JSON',
     `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `version`     INT          NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
     `deleted`     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
     `create_by`   VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
     `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -201,6 +202,19 @@ CREATE TABLE IF NOT EXISTS `viz_page`
     PRIMARY KEY (`id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='可视化页面表';
+
+-- P0 架构加固：存量库补乐观锁版本列（MySQL 不支持 ADD COLUMN IF NOT EXISTS，用动态 SQL 幂等处理）
+SET @viz_page_version_exists := (SELECT COUNT(*)
+                                 FROM information_schema.COLUMNS
+                                 WHERE TABLE_SCHEMA = DATABASE()
+                                   AND TABLE_NAME = 'viz_page'
+                                   AND COLUMN_NAME = 'version');
+SET @viz_page_version_sql := IF(@viz_page_version_exists = 0,
+                                'ALTER TABLE viz_page ADD COLUMN version INT NOT NULL DEFAULT 0 COMMENT ''乐观锁版本号'' AFTER status',
+                                'SELECT 1');
+PREPARE viz_page_version_stmt FROM @viz_page_version_sql;
+EXECUTE viz_page_version_stmt;
+DEALLOCATE PREPARE viz_page_version_stmt;
 
 CREATE TABLE IF NOT EXISTS `viz_component`
 (

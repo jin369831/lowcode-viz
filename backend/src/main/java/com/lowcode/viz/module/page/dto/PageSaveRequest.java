@@ -32,6 +32,9 @@ public class PageSaveRequest {
     @Schema(description = "状态：1-启用，0-停用")
     private Integer status;
 
+    @Schema(description = "乐观锁版本号：传入则校验并发修改，为空不校验（兼容旧前端）")
+    private Integer version;
+
     @Valid
     @Schema(description = "组件列表（不含 id，后端按 uid 整体重建）")
     private List<PageComponentRequest> components;

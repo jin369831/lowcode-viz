@@ -41,8 +41,15 @@ public class DbUserDetailsService implements UserDetailsService {
 
     private final SysMenuMapper menuMapper;
 
+    private final AuthCache authCache;
+
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+        // 先查认证快照缓存（TTL 内命中可省去 5 次查询）
+        LoginUser cached = authCache.get(username);
+        if (cached != null) {
+            return cached;
+        }
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getUsername, username)
                 .last("LIMIT 1"));
@@ -68,8 +75,10 @@ public class DbUserDetailsService implements UserDetailsService {
         List<String> permissions = loadPermissions(enabledRoleIds);
 
         boolean enabled = user.getStatus() != null && user.getStatus() == 1;
-        return new LoginUser(user.getId(), user.getUsername(), user.getPassword(), user.getNickname(),
-                user.getAvatar(), roleCodes, permissions, enabled);
+        LoginUser loginUser = new LoginUser(user.getId(), user.getUsername(), user.getPassword(),
+                user.getNickname(), user.getAvatar(), roleCodes, permissions, enabled);
+        authCache.put(loginUser);
+        return loginUser;
     }
 
     /** 角色 -> 菜单 -> 权限码（去重排序） */

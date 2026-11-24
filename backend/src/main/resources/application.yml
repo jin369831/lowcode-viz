@@ -35,6 +35,9 @@ app:
   crypto:
     # 数据源密码 AES 加密密钥（生产环境务必通过环境变量覆盖为随机口令）
     aes-key: lowcode-viz-aes-key-please-change-in-production
+  auth:
+    # 认证快照缓存 TTL（秒）：权限变更最迟在该时长后生效
+    cache-ttl-seconds: 60
 
 # Knife4j 接口文档：http://localhost:8080/doc.html
 knife4j:

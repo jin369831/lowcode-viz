@@ -218,6 +218,7 @@ class PageVersionControllerTest {
         component.put("zIndex", 0);
         component.put("props", Map.of("title", "标题-" + uid, "showLegend", true));
         component.put("data", Map.of("datasetId", 1,
+                "dimensionField", "region",
                 "metrics", List.of(Map.of("field", "amount", "agg", "SUM"))));
         return component;
     }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import com.lowcode.viz.common.BaseEntity;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,6 +31,10 @@ public class VizPage extends BaseEntity {
 
     /** 状态：1-启用，0-停用 */
     private Integer status;
+
+    /** 乐观锁版本号：每次保存 +1，用于检测并发修改 */
+    @Version
+    private Integer version;
 
     @TableLogic
     private Integer deleted;

@@ -7,6 +7,7 @@ import com.lowcode.viz.module.auth.vo.UserInfoVO;
 import com.lowcode.viz.module.system.entity.SysUser;
 import com.lowcode.viz.module.system.mapper.SysUserMapper;
 import com.lowcode.viz.module.system.service.LoginLogService;
+import com.lowcode.viz.security.AuthCache;
 import com.lowcode.viz.security.JwtUtil;
 import com.lowcode.viz.security.LoginUser;
 import com.lowcode.viz.security.SecurityUtils;
@@ -39,6 +40,8 @@ public class AuthService {
     private final SysUserMapper userMapper;
 
     private final LoginLogService loginLogService;
+
+    private final AuthCache authCache;
 
     /**
      * 账号密码登录：认证成功后签发 JWT，并刷新最后登录时间。
@@ -95,6 +98,8 @@ public class AuthService {
         update.setId(user.getId());
         update.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(update);
+        // 密码已变更：失效认证快照，确保后续请求用新凭据重新加载
+        authCache.evict(user.getUsername());
         log.info("用户修改密码成功: userId={}", user.getId());
     }
 

@@ -166,6 +166,7 @@ CREATE TABLE viz_page
     description VARCHAR(255) DEFAULT NULL,
     canvas_json TEXT,
     status      TINYINT      NOT NULL DEFAULT 1,
+    version     INT          NOT NULL DEFAULT 0,
     deleted     TINYINT      NOT NULL DEFAULT 0,
     create_by   VARCHAR(64)  DEFAULT NULL,
     create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

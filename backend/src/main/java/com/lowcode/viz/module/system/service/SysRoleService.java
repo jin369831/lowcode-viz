@@ -12,6 +12,7 @@ import com.lowcode.viz.module.system.mapper.SysRoleMenuMapper;
 import com.lowcode.viz.module.system.mapper.SysUserRoleMapper;
 import com.lowcode.viz.module.system.vo.RoleOptionVO;
 import com.lowcode.viz.module.system.vo.RoleVO;
+import com.lowcode.viz.security.AuthCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,8 @@ public class SysRoleService {
     private final SysUserRoleMapper userRoleMapper;
 
     private final SysRoleMenuMapper roleMenuMapper;
+
+    private final AuthCache authCache;
 
     /** 全量角色列表 */
     public List<RoleVO> listAll() {
@@ -79,6 +82,8 @@ public class SysRoleService {
             role.setStatus(request.getStatus());
         }
         roleMapper.updateById(role);
+        // 角色状态 / 名称变更影响该角色下所有用户，整体失效认证快照
+        authCache.evictAll();
         return toVO(requireRole(id));
     }
 
@@ -96,6 +101,7 @@ public class SysRoleService {
         }
         roleMapper.deleteById(id);
         roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>().eq(SysRoleMenu::getRoleId, id));
+        authCache.evictAll();
         log.info("删除角色: id={}, code={}", id, role.getCode());
     }
 

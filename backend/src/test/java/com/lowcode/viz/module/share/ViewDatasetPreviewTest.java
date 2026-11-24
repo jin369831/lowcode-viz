@@ -190,7 +190,9 @@ class ViewDatasetPreviewTest {
         component.put("w", 600);
         component.put("h", 400);
         component.put("props", Map.of("title", "查看标题"));
-        component.put("data", Map.of("datasetId", boundDatasetId));
+        component.put("data", Map.of("datasetId", boundDatasetId,
+                "dimensionField", "id",
+                "metrics", List.of(Map.of("field", "v", "agg", "SUM"))));
 
         Map<String, Object> page = new LinkedHashMap<>();
         page.put("name", "查看取数页-" + suffix());

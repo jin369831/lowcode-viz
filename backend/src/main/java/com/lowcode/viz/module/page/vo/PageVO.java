@@ -26,6 +26,9 @@ public class PageVO {
     @Schema(description = "组件数量")
     private Integer componentCount;
 
+    @Schema(description = "乐观锁版本号")
+    private Integer version;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

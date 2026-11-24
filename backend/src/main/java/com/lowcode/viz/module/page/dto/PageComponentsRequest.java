@@ -19,4 +19,7 @@ public class PageComponentsRequest {
     @NotNull(message = "组件列表不能为空")
     @Valid
     private List<PageComponentRequest> components;
+
+    @Schema(description = "乐观锁版本号：传入则校验并发修改，为空不校验")
+    private Integer version;
 }
