@@ -41,6 +41,22 @@ describe('resolveHttpError', () => {
     expect(result.message).toBe('服务端异常，请稍后重试')
   })
 
+  it('409 并发冲突标记 conflict 且保留后端文案', () => {
+    const result = resolveHttpError({
+      status: 409,
+      message: '页面已被其他人修改，请刷新后重试',
+    })
+    expect(result.conflict).toBe(true)
+    expect(result.unauthorized).toBe(false)
+    expect(result.message).toBe('页面已被其他人修改，请刷新后重试')
+  })
+
+  it('409 无后端文案时使用并发冲突默认提示', () => {
+    expect(resolveHttpError({ status: 409 }).message).toBe(
+      '数据已被其他人修改，请刷新后重试',
+    )
+  })
+
   it('网络异常（无状态码）时使用兜底文案', () => {
     expect(resolveHttpError({}).message).toBe(FALLBACK_MESSAGE)
     expect(resolveHttpError(null).message).toBe(FALLBACK_MESSAGE)

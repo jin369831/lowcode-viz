@@ -6,7 +6,8 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 八模块全部交付**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
+> 当前进度：**P0 八模块全部交付 + 架构加固**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
+> 架构加固：数据源方言 SPI、组件类型校验、页面保存乐观锁、认证快照缓存、设计器拆分与渲染器注册表，详见 `docs/架构说明.md`。
 > 后续按 `docs/需求与功能规划.md` 推进 P1 亮点：模板市场与复用 → 导出 PNG/Excel 与访问统计 → 并发与安全测试。
 
 ---
@@ -24,6 +25,8 @@
 │   ├── 接口约定-P0三期.md         P0 三期（可视化设计器）接口契约
 │   ├── 接口约定-P0四期.md         P0 四期（发布/分享/查看端）接口契约
 │   ├── 接口约定-P0五期.md         P0 五期（日志/字典/参数/授权）接口契约
+│   ├── 接口约定-P0架构优化.md     架构加固约定（方言 SPI、组件校验、乐观锁、认证缓存）
+│   ├── 架构说明.md                分层结构、扩展点与「新增数据源/图表类型」步骤
 │   └── 部署说明.md                Docker Compose + Nginx 部署、校验与排障
 ├── deploy/
 │   ├── nginx.conf                 生产 Nginx 配置（SPA 回落、/api 代理）
@@ -45,15 +48,15 @@
 │       │   │   ├── share/         分享链接与公开查看端（token、密码票据、取数授权）
 │       │   │   ├── system/        用户、角色、菜单（RBAC）+ 登录/操作日志、字典、参数配置、角色授权
 │       │   │   └── health/        健康检查
-│       │   └── datasource/        数据源管理与连接测试
+│       │   └── datasource/        数据源管理与连接测试（dialect/ 为数据源方言 SPI）
 │       ├── main/resources/        application.yml、application-h2.yml、db/*.sql
 │       └── test/                  H2 测试配置与单元/集成测试
 ├── frontend/                      Vue 3 前端
 │   ├── Dockerfile                 Nginx 运行镜像（使用已构建 dist）
 │   ├── src/
 │   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / log / dict / config / menu 接口
-│   │   ├── components/            修改密码弹窗、designer/ComponentRenderer（只读渲染）、designer/PageRenderer（等比缩放渲染）、share/分享与版本弹窗、system/RolePermissionDialog（角色授权树）
-│   │   ├── composables/            useDatasetPreview（按数据集缓存取数）
+│   │   ├── components/            designer/（画布、组件库、属性面板、渲染器注册表 renderers/）、PageRenderer、share/、system/
+│   │   ├── composables/           useDesignerHistory / useCanvasPointer / useDesignerDataset / useComponentEditor / useDatasetPreview
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
@@ -89,7 +92,7 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test                                    # H2 内存库，137 个用例
+& $mvn test                                    # H2 内存库，157 个用例
 & $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
@@ -146,10 +149,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 137 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 157 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 7 个文件 / 185 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 10 个文件 / 208 个用例通过 |
 | `node deploy/verify-deploy.mjs` | 部署配置静态校验 | 8/8 项通过（本机无 Docker，`docker compose config` 自动跳过） |
 
 浏览器端到端验证（H2 演示模式）：

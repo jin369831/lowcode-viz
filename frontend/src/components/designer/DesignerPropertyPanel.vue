@@ -1,0 +1,526 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Bottom, CopyDocument, Delete, Refresh, Top } from '@element-plus/icons-vue'
+import { useComponentEditor } from '@/composables/useComponentEditor'
+import {
+  MAX_PREVIEW_ROWS,
+  METRIC_AGG_OPTIONS,
+  MIN_COMPONENT_HEIGHT,
+  MIN_COMPONENT_WIDTH,
+  componentMeta,
+  type CanvasSize,
+} from '@/utils/designer'
+import type {
+  DatasetField,
+  DatasetOption,
+  PageComponent,
+} from '@/types/api'
+
+/**
+ * 设计器右侧属性面板：
+ * - 选中组件的基础信息（名称、位置、尺寸、层级）与复制/删除/层级操作；
+ * - 「样式」Tab：按组件类型展示各自的 props 配置；
+ * - 「数据」Tab：数据集、维度、指标（字段 + 聚合 + 展示名）、行数上限与刷新。
+ *
+ * 属性读写全部委托给 useComponentEditor，面板只负责界面绑定。
+ */
+const props = defineProps<{
+  /** 当前选中组件；未选中时为 null */
+  selected: PageComponent | null
+  canvas: CanvasSize
+  datasetOptions: DatasetOption[]
+  /** 读取某数据集的字段列表 */
+  fieldsFor: (datasetId: number | null | undefined) => DatasetField[]
+  /** 读取组件绑定的预览行（指标卡聚合预览用） */
+  rowsFor: (component: PageComponent) => Record<string, unknown>[] | undefined
+  ensureDataset: (datasetId: number) => Promise<void>
+  refreshDataset: (datasetId: number) => Promise<void>
+  commit: () => void
+}>()
+
+const emit = defineEmits<{
+  front: []
+  back: []
+  duplicate: []
+  remove: []
+}>()
+
+const activeTab = ref<'style' | 'data'>('style')
+
+const editor = useComponentEditor({
+  selected: () => props.selected ?? undefined,
+  canvasSize: () => props.canvas,
+  commit: () => props.commit(),
+  ensureDataset: (datasetId) => props.ensureDataset(datasetId),
+  refreshDataset: (datasetId) => props.refreshDataset(datasetId),
+  fieldsFor: (datasetId) => props.fieldsFor(datasetId),
+  rowsFor: (component) => props.rowsFor(component),
+})
+
+const {
+  selPropString,
+  selPropNumber,
+  selPropBoolean,
+  setProp,
+  setBase,
+  selectedFields,
+  selectedStatPreview,
+  setDatasetId,
+  setDimensionField,
+  addMetric,
+  setMetricField,
+  setMetricAgg,
+  setName,
+  setMetricLabel,
+  removeMetric,
+  setLimit,
+  refreshSelectedData,
+} = editor
+
+const typeLabel = computed(() =>
+  props.selected ? componentMeta(props.selected.compType).label : '',
+)
+</script>
+
+<template>
+  <aside class="designer__side designer__props">
+    <div class="designer__side-title">
+      属性
+      <span v-if="props.selected" class="designer__side-sub">{{ typeLabel }}</span>
+    </div>
+
+    <el-empty
+      v-if="!props.selected"
+      description="选中画布中的组件后，在此配置属性"
+      :image-size="80"
+    />
+
+    <template v-else>
+      <div class="designer__props-toolbar">
+        <el-button-group>
+          <el-button size="small" :icon="Top" title="置于顶层" @click="emit('front')" />
+          <el-button size="small" :icon="Bottom" title="置于底层" @click="emit('back')" />
+          <el-button
+            size="small"
+            :icon="CopyDocument"
+            title="复制组件"
+            @click="emit('duplicate')"
+          />
+          <el-button size="small" :icon="Delete" title="删除组件" @click="emit('remove')" />
+        </el-button-group>
+      </div>
+
+      <el-form label-position="top" size="small" class="designer__form">
+        <div class="designer__form-row">
+          <el-form-item label="名称">
+            <el-input :model-value="props.selected.name" maxlength="64" @update:model-value="setName" />
+          </el-form-item>
+        </div>
+        <div class="designer__form-row designer__form-row--4">
+          <el-form-item label="X">
+            <el-input-number
+              :model-value="props.selected.x"
+              :min="0"
+              :controls="false"
+              @change="setBase('x', $event)"
+            />
+          </el-form-item>
+          <el-form-item label="Y">
+            <el-input-number
+              :model-value="props.selected.y"
+              :min="0"
+              :controls="false"
+              @change="setBase('y', $event)"
+            />
+          </el-form-item>
+          <el-form-item label="宽">
+            <el-input-number
+              :model-value="props.selected.w"
+              :min="MIN_COMPONENT_WIDTH"
+              :controls="false"
+              @change="setBase('w', $event)"
+            />
+          </el-form-item>
+          <el-form-item label="高">
+            <el-input-number
+              :model-value="props.selected.h"
+              :min="MIN_COMPONENT_HEIGHT"
+              :controls="false"
+              @change="setBase('h', $event)"
+            />
+          </el-form-item>
+        </div>
+        <div class="designer__form-row">
+          <el-form-item label="层级 zIndex">
+            <el-input-number
+              :model-value="props.selected.zIndex"
+              :min="0"
+              :controls="false"
+              @change="setBase('zIndex', $event)"
+            />
+          </el-form-item>
+        </div>
+      </el-form>
+
+      <el-tabs v-model="activeTab" class="designer__tabs">
+        <el-tab-pane label="样式" name="style">
+          <el-form label-position="top" size="small" class="designer__form">
+            <template v-if="props.selected.compType === 'BAR'">
+              <el-form-item label="标题">
+                <el-input :model-value="selPropString('title')" @update:model-value="setProp('title', $event)" />
+              </el-form-item>
+              <el-form-item label="图例 / 数值标签">
+                <div class="designer__switch-row">
+                  <el-switch
+                    :model-value="selPropBoolean('showLegend', true)"
+                    @update:model-value="setProp('showLegend', $event)"
+                  />
+                  <span class="designer__switch-label">图例</span>
+                  <el-switch
+                    :model-value="selPropBoolean('showLabel', false)"
+                    @update:model-value="setProp('showLabel', $event)"
+                  />
+                  <span class="designer__switch-label">标签</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="横向条形">
+                <el-switch
+                  :model-value="selPropBoolean('horizontal', false)"
+                  @update:model-value="setProp('horizontal', $event)"
+                />
+              </el-form-item>
+              <el-form-item label="配色">
+                <el-select
+                  :model-value="selPropString('colorScheme', 'default')"
+                  @update:model-value="setProp('colorScheme', $event)"
+                >
+                  <el-option label="默认" value="default" />
+                  <el-option label="暖色" value="warm" />
+                  <el-option label="冷色" value="cool" />
+                  <el-option label="深色" value="dark" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="单位">
+                <el-input :model-value="selPropString('unit')" @update:model-value="setProp('unit', $event)" />
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'LINE'">
+              <el-form-item label="标题">
+                <el-input :model-value="selPropString('title')" @update:model-value="setProp('title', $event)" />
+              </el-form-item>
+              <el-form-item label="图例 / 平滑 / 面积">
+                <div class="designer__switch-row">
+                  <el-switch
+                    :model-value="selPropBoolean('showLegend', true)"
+                    @update:model-value="setProp('showLegend', $event)"
+                  />
+                  <span class="designer__switch-label">图例</span>
+                  <el-switch
+                    :model-value="selPropBoolean('smooth', true)"
+                    @update:model-value="setProp('smooth', $event)"
+                  />
+                  <span class="designer__switch-label">平滑</span>
+                  <el-switch
+                    :model-value="selPropBoolean('area', false)"
+                    @update:model-value="setProp('area', $event)"
+                  />
+                  <span class="designer__switch-label">面积</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="配色">
+                <el-select
+                  :model-value="selPropString('colorScheme', 'default')"
+                  @update:model-value="setProp('colorScheme', $event)"
+                >
+                  <el-option label="默认" value="default" />
+                  <el-option label="暖色" value="warm" />
+                  <el-option label="冷色" value="cool" />
+                  <el-option label="深色" value="dark" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="单位">
+                <el-input :model-value="selPropString('unit')" @update:model-value="setProp('unit', $event)" />
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'PIE'">
+              <el-form-item label="标题">
+                <el-input :model-value="selPropString('title')" @update:model-value="setProp('title', $event)" />
+              </el-form-item>
+              <el-form-item label="图例 / 环形 / 标签">
+                <div class="designer__switch-row">
+                  <el-switch
+                    :model-value="selPropBoolean('showLegend', true)"
+                    @update:model-value="setProp('showLegend', $event)"
+                  />
+                  <span class="designer__switch-label">图例</span>
+                  <el-switch
+                    :model-value="selPropBoolean('donut', false)"
+                    @update:model-value="setProp('donut', $event)"
+                  />
+                  <span class="designer__switch-label">环形</span>
+                  <el-switch
+                    :model-value="selPropBoolean('showLabel', true)"
+                    @update:model-value="setProp('showLabel', $event)"
+                  />
+                  <span class="designer__switch-label">标签</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="配色">
+                <el-select
+                  :model-value="selPropString('colorScheme', 'default')"
+                  @update:model-value="setProp('colorScheme', $event)"
+                >
+                  <el-option label="默认" value="default" />
+                  <el-option label="暖色" value="warm" />
+                  <el-option label="冷色" value="cool" />
+                  <el-option label="深色" value="dark" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="单位">
+                <el-input :model-value="selPropString('unit')" @update:model-value="setProp('unit', $event)" />
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'TABLE'">
+              <el-form-item label="标题">
+                <el-input :model-value="selPropString('title')" @update:model-value="setProp('title', $event)" />
+              </el-form-item>
+              <el-form-item label="斑马纹 / 表头">
+                <div class="designer__switch-row">
+                  <el-switch
+                    :model-value="selPropBoolean('stripe', true)"
+                    @update:model-value="setProp('stripe', $event)"
+                  />
+                  <span class="designer__switch-label">斑马纹</span>
+                  <el-switch
+                    :model-value="selPropBoolean('showHeader', true)"
+                    @update:model-value="setProp('showHeader', $event)"
+                  />
+                  <span class="designer__switch-label">表头</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="每页行数">
+                <el-input-number
+                  :model-value="selPropNumber('pageSize', 10)"
+                  :min="1"
+                  :max="100"
+                  @change="setProp('pageSize', $event)"
+                />
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'TEXT'">
+              <el-form-item label="文本内容">
+                <el-input
+                  type="textarea"
+                  :rows="3"
+                  :model-value="selPropString('content')"
+                  @update:model-value="setProp('content', $event)"
+                />
+              </el-form-item>
+              <el-form-item label="字号 / 颜色 / 加粗">
+                <div class="designer__switch-row">
+                  <el-input-number
+                    :model-value="selPropNumber('fontSize', 20)"
+                    :min="10"
+                    :max="96"
+                    @change="setProp('fontSize', $event)"
+                  />
+                  <el-color-picker
+                    :model-value="selPropString('color', '#ffffff')"
+                    @update:model-value="setProp('color', $event)"
+                  />
+                  <el-switch
+                    :model-value="selPropBoolean('bold', false)"
+                    @update:model-value="setProp('bold', $event)"
+                  />
+                  <span class="designer__switch-label">加粗</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="对齐">
+                <el-select
+                  :model-value="selPropString('align', 'left')"
+                  @update:model-value="setProp('align', $event)"
+                >
+                  <el-option label="左对齐" value="left" />
+                  <el-option label="居中" value="center" />
+                  <el-option label="右对齐" value="right" />
+                </el-select>
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'IMAGE'">
+              <el-form-item label="图片地址">
+                <el-input
+                  :model-value="selPropString('url')"
+                  placeholder="https://..."
+                  @update:model-value="setProp('url', $event)"
+                />
+              </el-form-item>
+              <el-form-item label="填充方式">
+                <el-select
+                  :model-value="selPropString('fit', 'cover')"
+                  @update:model-value="setProp('fit', $event)"
+                >
+                  <el-option label="铺满裁剪 cover" value="cover" />
+                  <el-option label="完整显示 contain" value="contain" />
+                </el-select>
+              </el-form-item>
+            </template>
+
+            <template v-else-if="props.selected.compType === 'STAT'">
+              <el-form-item label="标题">
+                <el-input :model-value="selPropString('title')" @update:model-value="setProp('title', $event)" />
+              </el-form-item>
+              <el-form-item label="前缀 / 单位 / 精度">
+                <div class="designer__switch-row">
+                  <el-input
+                    style="width: 72px"
+                    :model-value="selPropString('prefix')"
+                    placeholder="前缀"
+                    @update:model-value="setProp('prefix', $event)"
+                  />
+                  <el-input
+                    style="width: 72px"
+                    :model-value="selPropString('unit')"
+                    placeholder="单位"
+                    @update:model-value="setProp('unit', $event)"
+                  />
+                  <el-input-number
+                    :model-value="selPropNumber('precision', 0)"
+                    :min="0"
+                    :max="6"
+                    @change="setProp('precision', $event)"
+                  />
+                </div>
+              </el-form-item>
+              <el-form-item label="数值颜色">
+                <el-color-picker
+                  :model-value="selPropString('color', '#36cfc9')"
+                  @update:model-value="setProp('color', $event)"
+                />
+              </el-form-item>
+            </template>
+          </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane v-if="props.selected.data" label="数据" name="data">
+          <el-form label-position="top" size="small" class="designer__form">
+            <el-form-item label="数据集">
+              <el-select
+                :model-value="props.selected.data.datasetId ?? ''"
+                placeholder="请选择数据集"
+                clearable
+                filterable
+                @update:model-value="setDatasetId($event)"
+              >
+                <el-option
+                  v-for="item in props.datasetOptions"
+                  :key="item.id"
+                  :label="item.name"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+
+            <template v-if="props.selected.data.datasetId">
+              <el-form-item label="维度字段">
+                <el-select
+                  :model-value="props.selected.data.dimensionField"
+                  placeholder="请选择维度字段"
+                  clearable
+                  filterable
+                  @update:model-value="setDimensionField($event ?? '')"
+                >
+                  <el-option
+                    v-for="field in selectedFields"
+                    :key="field.columnName"
+                    :label="`${field.columnLabel || field.columnName}（${field.columnName}）`"
+                    :value="field.columnName"
+                  />
+                </el-select>
+              </el-form-item>
+
+              <el-form-item label="指标（可多个）">
+                <div
+                  v-for="(metric, index) in props.selected.data.metrics"
+                  :key="index"
+                  class="designer__metric-row"
+                >
+                  <el-select
+                    :model-value="metric.field"
+                    placeholder="字段"
+                    filterable
+                    class="designer__metric-field"
+                    @update:model-value="setMetricField(index, $event ?? '')"
+                  >
+                    <el-option
+                      v-for="field in selectedFields"
+                      :key="field.columnName"
+                      :label="`${field.columnLabel || field.columnName}（${field.columnName}）`"
+                      :value="field.columnName"
+                    />
+                  </el-select>
+                  <el-select
+                    :model-value="metric.agg"
+                    class="designer__metric-agg"
+                    @update:model-value="setMetricAgg(index, $event)"
+                  >
+                    <el-option
+                      v-for="agg in METRIC_AGG_OPTIONS"
+                      :key="agg.value"
+                      :label="agg.label"
+                      :value="agg.value"
+                    />
+                  </el-select>
+                  <el-input
+                    :model-value="metric.label"
+                    placeholder="展示名"
+                    class="designer__metric-label"
+                    @update:model-value="setMetricLabel(index, $event)"
+                  />
+                  <el-button
+                    :icon="Delete"
+                    circle
+                    size="small"
+                    title="删除指标"
+                    @click="removeMetric(index)"
+                  />
+                </div>
+                <el-button :icon="Refresh" size="small" @click="addMetric">添加指标</el-button>
+              </el-form-item>
+
+              <el-form-item label="行数上限">
+                <el-input-number
+                  :model-value="props.selected.data.limit"
+                  :min="1"
+                  :max="MAX_PREVIEW_ROWS"
+                  @change="setLimit($event)"
+                />
+              </el-form-item>
+
+              <el-form-item>
+                <el-button size="small" :icon="Refresh" @click="refreshSelectedData">
+                  刷新预览数据
+                </el-button>
+                <span v-if="selectedStatPreview !== null" class="designer__stat-preview">
+                  聚合结果：{{ selectedStatPreview }}
+                </span>
+              </el-form-item>
+            </template>
+
+            <el-alert
+              v-else
+              type="info"
+              :closable="false"
+              show-icon
+              title="选择数据集后可配置维度与指标，画布会实时渲染预览数据"
+            />
+          </el-form>
+        </el-tab-pane>
+      </el-tabs>
+    </template>
+  </aside>
+</template>

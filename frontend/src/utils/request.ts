@@ -56,7 +56,10 @@ service.interceptors.response.use(
       }
     }
 
-    ElMessage.error(resolved.message)
+    // 409 并发冲突由调用方（如设计器保存）弹确认框，这里不再重复提示
+    if (!resolved.conflict) {
+      ElMessage.error(resolved.message)
+    }
     return Promise.reject(error)
   },
 )

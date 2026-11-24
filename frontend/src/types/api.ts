@@ -392,6 +392,8 @@ export interface PageVO {
   componentCount?: number
   createTime: string
   updateTime?: string | null
+  /** 乐观锁版本号（P0 架构优化）；旧后端未返回时按 undefined 处理 */
+  version?: number
 }
 
 /** 页面详情（GET /api/pages/{id}） */
@@ -404,6 +406,8 @@ export interface PageDetailVO {
   createTime: string
   updateTime?: string | null
   components: PageComponent[]
+  /** 乐观锁版本号（P0 架构优化） */
+  version?: number
 }
 
 /** 新建 / 保存页面入参（components 不含 id，后端按 uid 整体重建） */
@@ -413,6 +417,8 @@ export interface PagePayload {
   canvas: CanvasConfig
   status: number
   components: PageComponent[]
+  /** 保存时携带的乐观锁版本号；不传表示后端不校验 */
+  version?: number
 }
 
 /** 页面分页查询（继承通用分页参数 PageQuery） */

@@ -1,0 +1,300 @@
+/*
+ * 可视化设计器通用样式（组件库 / 画布 / 属性面板 / 工具栏）。
+ *
+ * 设计器已拆分为多个子组件，这些类名在子组件内部使用，
+ * 因此放在全局样式表里（统一 designer__ 前缀，避免污染其它页面）。
+ */
+
+.designer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100vh - 96px);
+  min-height: 520px;
+}
+
+.designer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  flex-wrap: wrap;
+}
+
+.designer__toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.designer__name-input {
+  width: 220px;
+}
+
+.designer__scale {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.designer__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+
+.designer__side {
+  width: 220px;
+  flex: none;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  padding: 10px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.designer__props {
+  width: 300px;
+}
+
+.designer__side-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.designer__side-sub,
+.designer__side-subtitle {
+  color: var(--el-text-color-secondary);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.designer__lib-group {
+  margin-bottom: 12px;
+}
+
+.designer__lib-group-title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+
+.designer__lib-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 4px;
+  cursor: grab;
+  user-select: none;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.designer__lib-item:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.designer__lib-icon {
+  font-size: 16px;
+}
+
+.designer__lib-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  line-height: 1.5;
+}
+
+.designer__canvas-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #f2f4f8;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.designer__stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.designer__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 10px 10px, 10px 10px, 100px 100px, 100px 100px;
+  box-shadow: 0 8px 24px rgba(15, 30, 55, 0.25);
+}
+
+.designer__item {
+  position: absolute;
+  box-sizing: border-box;
+  cursor: move;
+}
+
+.designer__item.is-selected {
+  outline: 2px solid #409eff;
+  outline-offset: 0;
+}
+
+.designer__handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #ffffff;
+  border: 1px solid #409eff;
+  box-sizing: border-box;
+  z-index: 9999;
+}
+
+.designer__handle--nw {
+  left: -4px;
+  top: -4px;
+  cursor: nwse-resize;
+}
+
+.designer__handle--n {
+  left: calc(50% - 4px);
+  top: -4px;
+  cursor: ns-resize;
+}
+
+.designer__handle--ne {
+  right: -4px;
+  top: -4px;
+  cursor: nesw-resize;
+}
+
+.designer__handle--e {
+  right: -4px;
+  top: calc(50% - 4px);
+  cursor: ew-resize;
+}
+
+.designer__handle--se {
+  right: -4px;
+  bottom: -4px;
+  cursor: nwse-resize;
+}
+
+.designer__handle--s {
+  left: calc(50% - 4px);
+  bottom: -4px;
+  cursor: ns-resize;
+}
+
+.designer__handle--sw {
+  left: -4px;
+  bottom: -4px;
+  cursor: nesw-resize;
+}
+
+.designer__handle--w {
+  left: -4px;
+  top: calc(50% - 4px);
+  cursor: ew-resize;
+}
+
+.designer__canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(200, 215, 240, 0.55);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.designer__props-toolbar {
+  margin-bottom: 10px;
+}
+
+.designer__form-row--4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.designer__form .el-form-item {
+  margin-bottom: 10px;
+}
+
+.designer__form-row .el-form-item {
+  margin-bottom: 8px;
+}
+
+.designer__switch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.designer__switch-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.designer__metric-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.designer__metric-field {
+  flex: 1 1 110px;
+  min-width: 90px;
+}
+
+.designer__metric-agg {
+  width: 104px;
+  flex: none;
+}
+
+.designer__metric-label {
+  width: 80px;
+  flex: none;
+}
+
+.designer__stat-preview {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.designer__canvas-size {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.designer__times {
+  color: var(--el-text-color-secondary);
+}

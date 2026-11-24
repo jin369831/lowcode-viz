@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { request } from '@/utils/request'
 import type {
   PageDetailVO,
@@ -42,13 +43,22 @@ export function createPage(payload: PagePayload): Promise<PageDetailVO> {
   })
 }
 
-/** 整体保存页面（PUT /api/pages/{id}，权限 page:edit）：页面信息与组件替换式覆盖 */
-export function updatePage(id: number, payload: PagePayload): Promise<null> {
-  return request<null>({
+/** 整体保存页面（PUT /api/pages/{id}，权限 page:edit）：页面信息与组件替换式覆盖
+ *
+ * 携带 `version` 做乐观锁校验：与库中不一致时后端返回 409，由调用方决定是否刷新。
+ * 返回值可能为 null（旧后端只在 data 中返回 version 以外的内容）。
+ */
+export function updatePage(id: number, payload: PagePayload): Promise<PageDetailVO | null> {
+  return request<PageDetailVO | null>({
     url: `/pages/${id}`,
     method: 'put',
     data: payload,
   })
+}
+
+/** 判断是否为「页面已被其他人修改」的 409 冲突 */
+export function isPageVersionConflict(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 409
 }
 
 /** 逻辑删除页面（DELETE /api/pages/{id}，权限 page:remove），组件一并删除 */

@@ -15,6 +15,8 @@ export interface ResolvedHttpError {
   message: string
   /** 是否属于登录态失效，需要清除 token 并跳转登录页 */
   unauthorized: boolean
+  /** 是否为并发冲突：调用方通常自行弹确认框，拦截器不再重复 toast */
+  conflict?: boolean
 }
 
 /** 统一兜底文案 */
@@ -38,6 +40,13 @@ export function resolveHttpError(
   }
   if (status === 500) {
     return { message: serverMessage || '服务端异常，请稍后重试', unauthorized: false }
+  }
+  if (status === 409) {
+    return {
+      message: serverMessage || '数据已被其他人修改，请刷新后重试',
+      unauthorized: false,
+      conflict: true,
+    }
   }
   return { message: serverMessage || FALLBACK_MESSAGE, unauthorized: false }
 }
