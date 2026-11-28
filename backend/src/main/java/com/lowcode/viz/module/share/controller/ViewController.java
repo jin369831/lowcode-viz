@@ -1,9 +1,10 @@
 package com.lowcode.viz.module.share.controller;
 
 import com.lowcode.viz.common.Result;
-import com.lowcode.viz.module.dataset.dto.DatasetPreviewParamsRequest;
+import com.lowcode.viz.module.dataset.dto.ComponentFilterRequest;
 import com.lowcode.viz.module.dataset.service.DatasetPreviewService;
 import com.lowcode.viz.module.dataset.vo.DatasetPreviewVO;
+import com.lowcode.viz.module.share.dto.ViewDatasetPreviewRequest;
 import com.lowcode.viz.module.share.dto.ViewPasswordRequest;
 import com.lowcode.viz.module.share.service.ViewService;
 import com.lowcode.viz.module.share.vo.ViewTicketVO;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 查看端公开接口：无需登录（SecurityConfig 已放行 /api/view/**）。
@@ -51,7 +54,8 @@ public class ViewController {
     }
 
     /**
-     * 匿名查看端的图表取数：只放行该分享快照里引用过的数据集，PASSWORD 模式需携带 X-View-Ticket。
+     * 匿名查看端的图表取数：组件条件由服务端从分享快照读取并强制应用，
+     * 客户端传入的 componentFilters 一律忽略。
      */
     @Operation(summary = "查看端数据集取数")
     @PostMapping("/{token}/datasets/{datasetId}/preview")
@@ -59,10 +63,10 @@ public class ViewController {
             @PathVariable String token,
             @PathVariable Long datasetId,
             @RequestHeader(value = "X-View-Ticket", required = false) String ticket,
-            @RequestBody(required = false) DatasetPreviewParamsRequest request) {
-        viewService.assertDatasetAccess(token, ticket, datasetId);
-        // 查看端只认数据集已保存的过滤规则，不接受前端覆盖
+            @RequestBody(required = false) ViewDatasetPreviewRequest request) {
+        List<ComponentFilterRequest> filters = viewService.componentFilters(
+                token, ticket, datasetId, request == null ? null : request.getComponentUid());
         return Result.success(datasetPreviewService.previewDataset(
-                datasetId, request == null ? null : request.getParams(), null));
+                datasetId, request == null ? null : request.getParams(), null, filters));
     }
 }

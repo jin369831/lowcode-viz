@@ -5,6 +5,7 @@ import com.lowcode.viz.common.Result;
 import com.lowcode.viz.common.annotation.OperLog;
 import com.lowcode.viz.common.dto.StatusRequest;
 import com.lowcode.viz.common.enums.BusinessType;
+import com.lowcode.viz.module.dataset.dto.ComponentFilterRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewParamsRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetSaveRequest;
@@ -126,7 +127,8 @@ public class DatasetController {
                                                 @RequestBody(required = false) DatasetPreviewParamsRequest request) {
         Map<String, String> params = request == null ? null : request.getParams();
         List<FilterRuleRequest> filterRules = request == null ? null : request.getFilterRules();
-        return Result.success(datasetPreviewService.previewDataset(id, params, filterRules));
+        List<ComponentFilterRequest> componentFilters = request == null ? null : request.getComponentFilters();
+        return Result.success(datasetPreviewService.previewDataset(id, params, filterRules, componentFilters));
     }
 
     /** 数据集下拉选项（登录即可） */

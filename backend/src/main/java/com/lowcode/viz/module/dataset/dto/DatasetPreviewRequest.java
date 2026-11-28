@@ -33,4 +33,9 @@ public class DatasetPreviewRequest {
     @Size(max = 10, message = "过滤规则最多 10 条")
     @Schema(description = "即时预览时应用的过滤规则（多规则 AND）")
     private List<FilterRuleRequest> filterRules;
+
+    @Valid
+    @Size(max = 10, message = "组件过滤条件最多 10 条")
+    @Schema(description = "组件级过滤条件（在数据集规则之后叠加，多条件 AND）")
+    private List<ComponentFilterRequest> componentFilters;
 }

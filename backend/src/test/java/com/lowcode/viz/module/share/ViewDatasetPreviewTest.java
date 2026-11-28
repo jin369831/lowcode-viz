@@ -62,7 +62,7 @@ class ViewDatasetPreviewTest {
     void publicShare_referencedDataset_returnsRows() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/view/" + publicToken + "/datasets/" + datasetId + "/preview")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"params\":{}}"))
+                        .content("{\"params\":{},\"componentUid\":\"c1\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -77,7 +77,7 @@ class ViewDatasetPreviewTest {
     void publicShare_unreferencedDataset_returns403() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/view/" + publicToken + "/datasets/999999/preview")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"params\":{}}"))
+                        .content("{\"params\":{},\"componentUid\":\"c1\"}"))
                 .andExpect(status().isForbidden())
                 .andReturn();
 
@@ -89,7 +89,7 @@ class ViewDatasetPreviewTest {
     void passwordShare_withoutTicket_returns401() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/view/" + passwordToken + "/datasets/" + datasetId + "/preview")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"params\":{}}"))
+                        .content("{\"params\":{},\"componentUid\":\"c1\"}"))
                 .andExpect(status().isUnauthorized())
                 .andReturn();
 
@@ -109,7 +109,7 @@ class ViewDatasetPreviewTest {
         MvcResult result = mockMvc.perform(post("/api/view/" + passwordToken + "/datasets/" + datasetId + "/preview")
                         .header("X-View-Ticket", ticket)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"params\":{}}"))
+                        .content("{\"params\":{},\"componentUid\":\"c1\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -121,7 +121,7 @@ class ViewDatasetPreviewTest {
     void invalidToken_returns404() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/view/not-a-real-token/datasets/" + datasetId + "/preview")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"params\":{}}"))
+                        .content("{\"params\":{},\"componentUid\":\"c1\"}"))
                 .andExpect(status().isNotFound())
                 .andReturn();
 

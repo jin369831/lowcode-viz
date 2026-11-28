@@ -3,9 +3,11 @@ package com.lowcode.viz.module.share.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lowcode.viz.common.BusinessException;
+import com.lowcode.viz.module.dataset.dto.ComponentFilterRequest;
 import com.lowcode.viz.module.page.entity.VizPageVersion;
 import com.lowcode.viz.module.page.mapper.VizPageVersionMapper;
 import com.lowcode.viz.module.page.vo.PageComponentVO;
@@ -148,8 +150,7 @@ public class ViewService {
     }
 
     /** 快照里所有组件绑定的数据集 id */
-    private Set<Long> snapshotDatasetIds(VizPageVersion version) {
-        Set<Long> ids = new LinkedHashSet<>();
+    private Set<Long> snapshotDatasetIds(VizPageVersion version) {        Set<Long> ids = new LinkedHashSet<>();
         JsonNode snapshot = parseSnapshot(version);
         JsonNode components = snapshot == null ? null : snapshot.get("components");
         if (components == null || !components.isArray()) {
@@ -162,6 +163,57 @@ public class ViewService {
             }
         }
         return ids;
+    }
+
+    /**
+     * 按组件 uid 从分享快照读取该组件的过滤条件（查看端取数用）。
+     *
+     * <p>安全要点：条件只从服务端快照读取，忽略客户端传入；组件必须属于该分享页面，
+     * 且必须确实引用了路径上的数据集，避免把票据当作任意数据集的读取凭证。</p>
+     *
+     * @param token        分享令牌
+     * @param ticket       PASSWORD 模式的查看票据，可空
+     * @param datasetId    要取数的数据集 id
+     * @param componentUid 快照中的组件 uid
+     */
+    public List<ComponentFilterRequest> componentFilters(String token, String ticket,
+                                                         Long datasetId, String componentUid) {
+        VizShare share = requireActiveShare(token);
+        if (MODE_PASSWORD.equals(share.getAccessMode()) && !jwtUtil.isValidViewTicket(ticket, share.getId())) {
+            throw new BusinessException(401, HttpStatus.UNAUTHORIZED, "请先输入访问密码");
+        }
+        JsonNode snapshot = parseSnapshot(requireVersion(share));
+        JsonNode components = snapshot == null ? null : snapshot.get("components");
+        if (components == null || !components.isArray() || !StringUtils.hasText(componentUid)) {
+            throw new BusinessException("组件不存在或不属于该分享页面");
+        }
+        JsonNode target = null;
+        for (JsonNode component : components) {
+            if (component.isObject() && componentUid.equals(component.path("uid").asText())) {
+                target = component;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new BusinessException("组件不存在或不属于该分享页面");
+        }
+        JsonNode data = target.get("data");
+        if (datasetId == null || data == null || !data.isObject() || !data.hasNonNull("datasetId")
+                || data.get("datasetId").asLong() != datasetId) {
+            throw new BusinessException(403, HttpStatus.FORBIDDEN, "该组件未引用此数据集");
+        }
+        JsonNode filters = data.get("filters");
+        if (filters == null || !filters.isArray() || filters.isEmpty()) {
+            return List.of();
+        }
+        try {
+            List<ComponentFilterRequest> parsed = objectMapper.convertValue(
+                    filters, new TypeReference<List<ComponentFilterRequest>>() { });
+            return parsed == null ? List.of() : parsed;
+        } catch (IllegalArgumentException e) {
+            log.warn("分享快照组件过滤条件解析失败: shareId={}, uid={}", share.getId(), componentUid);
+            throw new BusinessException("组件过滤条件错误：过滤条件格式不正确");
+        }
     }
 
     private VizPageVersion requireVersion(VizShare share) {
