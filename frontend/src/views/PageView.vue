@@ -15,6 +15,7 @@ import {
   MoreFilled,
   SwitchButton,
   Timer,
+  View,
 } from '@element-plus/icons-vue'
 import { listPages, publishPage, removePage, updatePageStatus } from '@/api/page'
 import ShareDialog from '@/components/share/ShareDialog.vue'
@@ -114,6 +115,12 @@ function goDesigner(raw: unknown): void {
   // el-table 插槽的 row 类型为 Record<PropertyKey, any>，统一收敛为 PageVO
   const row = raw as PageVO
   void router.push(`/designer/${row.id}`)
+}
+
+/** 预览：跳转只读预览页（与设计器工具栏「预览」同一页面） */
+function goPreview(raw: unknown): void {
+  const row = raw as PageVO
+  void router.push(`/designer/${row.id}/preview`)
 }
 
 /** 发布页面：提示填写版本备注，成功后刷新列表（组件数不变但更新时间会变） */
@@ -335,6 +342,10 @@ onMounted(() => {
               @click="goDesigner(row)"
             >
               设计
+            </el-button>
+            <!-- 预览：与设计器工具栏「预览」同一只读页面 -->
+            <el-button link type="primary" :icon="View" @click="goPreview(row)">
+              预览
             </el-button>
             <el-button
               v-if="canPublish"

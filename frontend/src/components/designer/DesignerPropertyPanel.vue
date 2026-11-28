@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Bottom, Collection, CopyDocument, Delete, Refresh, Top } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { Bottom, Collection, CopyDocument, Delete, Refresh, Top, Upload } from '@element-plus/icons-vue'
 import { useComponentEditor } from '@/composables/useComponentEditor'
+import { validateImageFile } from '@/utils/workbench'
 import {
   MAX_PREVIEW_ROWS,
   METRIC_AGG_OPTIONS,
@@ -83,6 +85,49 @@ const {
 const typeLabel = computed(() =>
   props.selected ? componentMeta(props.selected.compType).label : '',
 )
+
+/** 隐藏的文件选择框（图片组件本地上传用） */
+const imageInputRef = ref<HTMLInputElement | null>(null)
+
+/** 打开发起图片选择 */
+function triggerImageUpload(): void {
+  imageInputRef.value?.click()
+}
+
+/**
+ * 图片组件上传：仅接受 image/* 且 ≤512KB，读取为 Data URL 写入 props.url。
+ * 校验或读取失败时 ElMessage 提示，原地址保持不变。
+ */
+function handleImageFile(event: Event): void {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0] ?? null
+  // 允许连续选择同一张图片（清空 value 以便再次触发 change）
+  if (input) {
+    input.value = ''
+  }
+  const check = validateImageFile(file)
+  if (!check.ok) {
+    ElMessage.error(check.message)
+    return
+  }
+  if (!file) {
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+    if (!dataUrl.startsWith('data:image/')) {
+      ElMessage.error('图片读取失败，请重试')
+      return
+    }
+    setProp('url', dataUrl)
+    ElMessage.success('图片已上传')
+  }
+  reader.onerror = () => {
+    ElMessage.error('图片读取失败，请重试')
+  }
+  reader.readAsDataURL(file)
+}
 </script>
 
 <template>
@@ -371,6 +416,24 @@ const typeLabel = computed(() =>
                   placeholder="https://..."
                   @update:model-value="setProp('url', $event)"
                 />
+              </el-form-item>
+              <el-form-item label="上传图片">
+                <div class="designer__upload">
+                  <el-button size="small" :icon="Upload" @click="triggerImageUpload">
+                    选择本地图片
+                  </el-button>
+                  <span class="designer__upload-hint">≤ 512KB，图片会转为 Data URL 内嵌</span>
+                  <input
+                    ref="imageInputRef"
+                    class="designer__file-input"
+                    type="file"
+                    accept="image/*"
+                    @change="handleImageFile"
+                  />
+                </div>
+              </el-form-item>
+              <el-form-item v-if="selPropString('url')" label="当前图片">
+                <img class="designer__image-preview" :src="selPropString('url')" alt="图片预览" />
               </el-form-item>
               <el-form-item label="填充方式">
                 <el-select

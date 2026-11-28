@@ -329,3 +329,28 @@
 .designer__unresolved-extra {
   font-size: 12px;
 }
+/* 图片组件本地上传 */
+.designer__upload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.designer__upload-hint {
+  font-size: 12px;
+  color: var(--app-text-secondary);
+}
+
+.designer__file-input {
+  display: none;
+}
+
+.designer__image-preview {
+  max-width: 100%;
+  max-height: 120px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  object-fit: contain;
+  background: repeating-conic-gradient(#f5f7fa 0% 25%, #ffffff 0% 50%) 50% / 12px 12px;
+}

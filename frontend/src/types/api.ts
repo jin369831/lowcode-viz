@@ -832,3 +832,48 @@ export interface TemplateFavoriteResult {
   favorite: boolean
   favorites: number
 }
+
+/* ------------------------------ 工作台（P1 基础完善） ------------------------------ */
+
+/** 工作台统计（逻辑删除之外的全部记录） */
+export interface WorkbenchCounts {
+  datasources: number
+  datasets: number
+  pages: number
+  templates: number
+  shares: number
+}
+
+/** 近 7 天新建趋势：dates 与 pages / datasets 一一对应 */
+export interface WorkbenchTrend {
+  dates: string[]
+  pages: number[]
+  datasets: number[]
+}
+
+/** 工作台「最近编辑的页面」 */
+export interface WorkbenchRecentPage {
+  id: number
+  name: string
+  status: number
+  componentCount: number
+  updateTime: string | null
+}
+
+/** 工作台「最近的数据集」 */
+export interface WorkbenchRecentDataset {
+  id: number
+  name: string
+  /** 数据源已删除时为 null */
+  datasourceName: string | null
+  status: number
+  updateTime: string | null
+}
+
+/** GET /api/workbench/summary 返回体 */
+export interface WorkbenchSummary {
+  counts: WorkbenchCounts
+  trend: WorkbenchTrend
+  recentPages: WorkbenchRecentPage[]
+  recentDatasets: WorkbenchRecentDataset[]
+}

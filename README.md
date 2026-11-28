@@ -6,9 +6,10 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 八模块 + 架构加固 + P1 模板市场**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
+> 当前进度：**P0 八模块 + 架构加固 + P1 模板市场 + 基础完善**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
 > 架构加固：数据源方言 SPI、组件类型校验、页面保存乐观锁、认证快照缓存、设计器拆分与渲染器注册表，详见 `docs/架构说明.md`。
 > P1 模板市场：模板分类、整页/单组件模板、收藏、实例化与数据集自动重绑/未绑定提示，详见 `docs/接口约定-P1模板市场.md`。
+> 基础完善：工作台改为真实统计/趋势/最近编辑（`GET /api/workbench/summary`）、页面列表增加预览入口、图片组件支持本地上传（≤512KB，Data URL 内嵌），详见 `docs/接口约定-P1基础完善.md`。
 > 后续按 `docs/需求与功能规划.md` 推进 P1 剩余亮点：导出 PNG/Excel 与访问统计 → 并发与安全测试。
 
 ---
@@ -28,6 +29,7 @@
 │   ├── 接口约定-P0五期.md         P0 五期（日志/字典/参数/授权）接口契约
 │   ├── 接口约定-P0架构优化.md     架构加固约定（方言 SPI、组件校验、乐观锁、认证缓存）
 │   ├── 接口约定-P1模板市场.md     模板市场与组件复用（数据模型、接口、实例化与重绑定规则）
+│   ├── 接口约定-P1基础完善.md     工作台真实统计、页面预览入口、图片上传
 │   ├── 架构说明.md                分层结构、扩展点与「新增数据源/图表类型」步骤
 │   └── 部署说明.md                Docker Compose + Nginx 部署、校验与排障
 ├── deploy/
@@ -57,7 +59,7 @@
 ├── frontend/                      Vue 3 前端
 │   ├── Dockerfile                 Nginx 运行镜像（使用已构建 dist）
 │   ├── src/
-│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / template / log / dict / config / menu 接口
+│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / template / workbench / log / dict / config / menu 接口
 │   │   ├── components/            designer/（画布、组件库、属性面板、渲染器注册表 renderers/）、PageRenderer、share/、system/、template/
 │   │   ├── composables/           useDesignerHistory / useCanvasPointer / useDesignerDataset / useComponentEditor / useDatasetPreview
 │   │   ├── config/                菜单配置
@@ -65,7 +67,7 @@
 │   │   ├── router/                路由 + 登录/权限守卫
 │   │   ├── stores/                Pinia（用户、权限码）
 │   │   ├── types/                 接口类型定义
-│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / template / view / system / format
+│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / template / view / system / workbench / format
 │   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、模板市场、用户、角色、日志管理、字典管理、参数配置、公开查看页、大屏、占位页、404
 │   └── vite.config.ts             /api 代理到 8080
 └── .tools/                        本地工具链（已 gitignore）
@@ -152,10 +154,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 182 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 187 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 11 个文件 / 239 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 12 个文件 / 256 个用例通过 |
 | `node deploy/verify-deploy.mjs` | 部署配置静态校验 | 8/8 项通过（本机无 Docker，`docker compose config` 自动跳过） |
 
 浏览器端到端验证（H2 演示模式）：
@@ -171,6 +173,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 9. 系统管理：错误密码登录后 `/system/log` 的登录日志同时出现「失败 / 用户名或密码错误」与「成功」两条；新建字典类型 `biz_order_status` 并添加两条字典数据（标签按 tagType 着色）；新建参数 `demo.feature.enabled`；角色页「分配权限」打开菜单树（DESIGNER 回显 18 项、父节点半选）保存提示「权限分配成功」，对 ADMIN 保存返回「内置管理员角色拥有全部权限」；操作日志记录上述新增/授权（含失败状态与耗时），详情弹窗展示请求参数与返回；新增用户的请求参数中密码显示为 `******`。
 10. 生产包冒烟：`pnpm build` 后用静态服务器托管 `frontend/dist` 并把 `/api` 反代到 8080（等价 Nginx 行为）→ 登录成功、深层路由 `/system/dict` 直接刷新不 404（SPA 回落）、字典数据正常加载。
 11. 模板市场：设计器「存为模板」「存为组件模板」→ `/template` 出现 5 张卡片（整页/组件模板角标、使用次数）→ 详情抽屉显示大预览与引用数据集 → 「使用此模板」一键创建页面并跳转设计器 → 收藏星标后「仅看收藏」只剩 1 条 → 分类管理弹窗显示各分类模板数与删除禁用 → 删除被引用数据集后再次实例化，提示「有 1 个组件未匹配到数据集（Sales Data），请重新绑定」、组件红虚线，选择新数据集后提示消失、图表渲染（聚合结果 360），保存并刷新后绑定保留。
+12. 基础完善：工作台显示真实统计（数据源/数据集/页面/分享）与近 7 天新建柱状图，「最近编辑的页面」可直接设计/预览、「最近的数据集」整行跳编辑页；页面列表新增「预览」按钮直达只读预览页；设计器图片组件「选择本地图片」上传 240KB PNG → 画布与预览页渲染、图片地址保存为 `data:image/png;base64,...`，保存后刷新仍保留。
 
 ---
 
@@ -260,6 +263,7 @@ docker compose --env-file deploy/.env up -d --build
 | PUT/DELETE | `/api/templates/{id}` | `template:edit/remove` | 修改元信息 / 逻辑删除（内置模板仅 ADMIN） |
 | POST/DELETE | `/api/templates/{id}/favorite` | 登录 | 收藏 / 取消收藏（幂等） |
 | POST | `/api/templates/{id}/instantiate` | `page:add` | 实例化模板为草稿页面，返回未匹配的数据集绑定 |
+| GET | `/api/workbench/summary` | 登录 | 工作台统计、近 7 天新建趋势、最近编辑页面/数据集 |
 
 完整字段与权限码见 `docs/接口约定-P0一期.md` ~ `docs/接口约定-P0五期.md`。
 
@@ -274,7 +278,7 @@ docker compose --env-file deploy/.env up -d --build
 
 ## 后续计划
 
-P0 八模块与 P1 模板市场已交付（认证与权限、数据源、数据集、可视化设计器、页面发布与分享、查看端、系统管理、基础设施、模板市场）。后续按 `docs/需求与功能规划.md` 推进：
+P0 八模块、P1 模板市场与基础完善（工作台真实数据、页面预览入口、图片上传）已交付。后续按 `docs/需求与功能规划.md` 推进：
 
 1. 导出（PNG / Excel）、访问统计
 2. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
