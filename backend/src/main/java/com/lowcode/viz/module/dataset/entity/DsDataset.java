@@ -31,6 +31,9 @@ public class DsDataset extends BaseEntity {
 
     private String description;
 
+    /** 数据过滤规则 JSON 数组，NULL 表示无规则 */
+    private String filterRules;
+
     /** 状态：1-启用，0-停用 */
     private Integer status;
 

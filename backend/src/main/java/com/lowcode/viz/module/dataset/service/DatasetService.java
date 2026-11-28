@@ -1,6 +1,7 @@
 package com.lowcode.viz.module.dataset.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lowcode.viz.common.BusinessException;
 import com.lowcode.viz.common.PageResult;
@@ -11,6 +12,7 @@ import com.lowcode.viz.module.dataset.dto.DatasetSaveRequest;
 import com.lowcode.viz.module.dataset.entity.DsDataset;
 import com.lowcode.viz.module.dataset.entity.DsDatasetField;
 import com.lowcode.viz.module.dataset.entity.DsDatasetParam;
+import com.lowcode.viz.module.dataset.filter.DatasetFilterEvaluator;
 import com.lowcode.viz.module.dataset.mapper.DsDatasetFieldMapper;
 import com.lowcode.viz.module.dataset.mapper.DsDatasetMapper;
 import com.lowcode.viz.module.dataset.mapper.DsDatasetParamMapper;
@@ -57,6 +59,8 @@ public class DatasetService {
 
     private final SqlSafetyValidator sqlSafetyValidator;
 
+    private final DatasetFilterEvaluator filterEvaluator;
+
     /** 分页查询：keyword 匹配名称，datasourceId / status 精确匹配 */
     public PageResult<DatasetVO> page(long pageNum, long pageSize, String keyword,
                                       Long datasourceId, Integer status) {
@@ -92,12 +96,15 @@ public class DatasetService {
         sqlSafetyValidator.validate(request.getSqlText());
         dataSourceService.assertExists(request.getDatasourceId());
         assertNameAvailable(request.getName(), null);
+        // 过滤规则先整体校验，避免非法表达式落库
+        filterEvaluator.validateRules(request.getFilterRules());
 
         DsDataset dataset = new DsDataset();
         dataset.setName(request.getName().trim());
         dataset.setDatasourceId(request.getDatasourceId());
         dataset.setSqlText(request.getSqlText());
         dataset.setDescription(request.getDescription());
+        dataset.setFilterRules(filterEvaluator.writeRules(request.getFilterRules()));
         dataset.setStatus(request.getStatus() == null ? 1 : request.getStatus());
         datasetMapper.insert(dataset);
         saveChildren(dataset.getId(), request.getFields(), request.getParams());
@@ -112,6 +119,7 @@ public class DatasetService {
         sqlSafetyValidator.validate(request.getSqlText());
         dataSourceService.assertExists(request.getDatasourceId());
         assertNameAvailable(request.getName(), id);
+        filterEvaluator.validateRules(request.getFilterRules());
 
         DsDataset dataset = new DsDataset();
         dataset.setId(id);
@@ -121,6 +129,11 @@ public class DatasetService {
         dataset.setDescription(request.getDescription());
         dataset.setStatus(request.getStatus());
         datasetMapper.updateById(dataset);
+
+        // filter_rules 允许清空，updateById 会忽略 null 字段，需显式 set
+        datasetMapper.update(null, new LambdaUpdateWrapper<DsDataset>()
+                .eq(DsDataset::getId, id)
+                .set(DsDataset::getFilterRules, filterEvaluator.writeRules(request.getFilterRules())));
 
         // 整体重建：先逻辑删除旧字段/参数，再写入新集合
         fieldMapper.delete(new LambdaQueryWrapper<DsDatasetField>().eq(DsDatasetField::getDatasetId, id));
@@ -254,6 +267,7 @@ public class DatasetService {
         vo.setDatasourceName(datasourceName);
         vo.setSqlText(dataset.getSqlText());
         vo.setDescription(dataset.getDescription());
+        vo.setFilterRules(filterEvaluator.readRules(dataset.getFilterRules()));
         vo.setStatus(dataset.getStatus());
         vo.setCreateTime(dataset.getCreateTime());
         vo.setUpdateTime(dataset.getUpdateTime());

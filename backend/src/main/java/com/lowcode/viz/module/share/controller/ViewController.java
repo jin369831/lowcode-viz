@@ -61,7 +61,8 @@ public class ViewController {
             @RequestHeader(value = "X-View-Ticket", required = false) String ticket,
             @RequestBody(required = false) DatasetPreviewParamsRequest request) {
         viewService.assertDatasetAccess(token, ticket, datasetId);
+        // 查看端只认数据集已保存的过滤规则，不接受前端覆盖
         return Result.success(datasetPreviewService.previewDataset(
-                datasetId, request == null ? null : request.getParams()));
+                datasetId, request == null ? null : request.getParams(), null));
     }
 }

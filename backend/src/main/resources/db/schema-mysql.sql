@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS `ds_dataset`
     `datasource_id` BIGINT       NOT NULL COMMENT '关联数据源 id',
     `sql_text`      TEXT COMMENT '只读 SQL（单条 SELECT/WITH）',
     `description`   VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `filter_rules`  TEXT COMMENT '数据过滤规则 JSON 数组，NULL 表示无规则',
     `status`        TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
     `deleted`       TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
     `create_by`     VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
@@ -152,6 +153,19 @@ CREATE TABLE IF NOT EXISTS `ds_dataset`
     PRIMARY KEY (`id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='数据集表';
+
+-- P1 数据过滤：存量库补 filter_rules 列（MySQL 不支持 ADD COLUMN IF NOT EXISTS，用动态 SQL 幂等处理）
+SET @ds_dataset_filter_rules_exists := (SELECT COUNT(*)
+                                        FROM information_schema.COLUMNS
+                                        WHERE TABLE_SCHEMA = DATABASE()
+                                          AND TABLE_NAME = 'ds_dataset'
+                                          AND COLUMN_NAME = 'filter_rules');
+SET @ds_dataset_filter_rules_sql := IF(@ds_dataset_filter_rules_exists = 0,
+                                       'ALTER TABLE ds_dataset ADD COLUMN filter_rules TEXT COMMENT ''数据过滤规则 JSON 数组'' AFTER description',
+                                       'SELECT 1');
+PREPARE ds_dataset_filter_rules_stmt FROM @ds_dataset_filter_rules_sql;
+EXECUTE ds_dataset_filter_rules_stmt;
+DEALLOCATE PREPARE ds_dataset_filter_rules_stmt;
 
 CREATE TABLE IF NOT EXISTS `ds_dataset_field`
 (

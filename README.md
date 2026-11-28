@@ -10,6 +10,7 @@
 > 架构加固：数据源方言 SPI、组件类型校验、页面保存乐观锁、认证快照缓存、设计器拆分与渲染器注册表，详见 `docs/架构说明.md`。
 > P1 模板市场：模板分类、整页/单组件模板、收藏、实例化与数据集自动重绑/未绑定提示，详见 `docs/接口约定-P1模板市场.md`。
 > 基础完善：工作台改为真实统计/趋势/最近编辑（`GET /api/workbench/summary`）、页面列表增加预览入口、图片组件支持本地上传（≤512KB，Data URL 内嵌），详见 `docs/接口约定-P1基础完善.md`。
+> 缩放与过滤：设计器/预览/公开查看/大屏均支持鼠标滚轮缩放（10%–300%、1.1 倍步进、以光标为锚点，百分比可点击复位）；数据集支持手写表达式过滤规则（多规则 AND，字段大小写不敏感，最多 10 条），预览回显「过滤前 N 行 → 返回 M 行」，详见 `docs/接口约定-P1缩放与数据过滤.md`。
 > 后续按 `docs/需求与功能规划.md` 推进 P1 剩余亮点：导出 PNG/Excel 与访问统计 → 并发与安全测试。
 
 ---
@@ -30,6 +31,7 @@
 │   ├── 接口约定-P0架构优化.md     架构加固约定（方言 SPI、组件校验、乐观锁、认证缓存）
 │   ├── 接口约定-P1模板市场.md     模板市场与组件复用（数据模型、接口、实例化与重绑定规则）
 │   ├── 接口约定-P1基础完善.md     工作台真实统计、页面预览入口、图片上传
+│   ├── 接口约定-P1缩放与数据过滤.md 滚轮缩放范围/锚点、过滤表达式语言与规则接口
 │   ├── 架构说明.md                分层结构、扩展点与「新增数据源/图表类型」步骤
 │   └── 部署说明.md                Docker Compose + Nginx 部署、校验与排障
 ├── deploy/
@@ -61,7 +63,7 @@
 │   ├── src/
 │   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / template / workbench / log / dict / config / menu 接口
 │   │   ├── components/            designer/（画布、组件库、属性面板、渲染器注册表 renderers/）、PageRenderer、share/、system/、template/
-│   │   ├── composables/           useDesignerHistory / useCanvasPointer / useDesignerDataset / useComponentEditor / useDatasetPreview
+│   │   ├── composables/           useDesignerHistory / useCanvasPointer / useDesignerDataset / useComponentEditor / useDatasetPreview / useWheelZoom
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
@@ -97,7 +99,7 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test                                    # H2 内存库，182 个用例
+& $mvn test                                    # H2 内存库，213 个用例
 & $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
@@ -154,10 +156,10 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 187 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 213 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 12 个文件 / 256 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 13 个文件 / 276 个用例通过 |
 | `node deploy/verify-deploy.mjs` | 部署配置静态校验 | 8/8 项通过（本机无 Docker，`docker compose config` 自动跳过） |
 
 浏览器端到端验证（H2 演示模式）：
@@ -174,6 +176,8 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 10. 生产包冒烟：`pnpm build` 后用静态服务器托管 `frontend/dist` 并把 `/api` 反代到 8080（等价 Nginx 行为）→ 登录成功、深层路由 `/system/dict` 直接刷新不 404（SPA 回落）、字典数据正常加载。
 11. 模板市场：设计器「存为模板」「存为组件模板」→ `/template` 出现 5 张卡片（整页/组件模板角标、使用次数）→ 详情抽屉显示大预览与引用数据集 → 「使用此模板」一键创建页面并跳转设计器 → 收藏星标后「仅看收藏」只剩 1 条 → 分类管理弹窗显示各分类模板数与删除禁用 → 删除被引用数据集后再次实例化，提示「有 1 个组件未匹配到数据集（Sales Data），请重新绑定」、组件红虚线，选择新数据集后提示消失、图表渲染（聚合结果 360），保存并刷新后绑定保留。
 12. 基础完善：工作台显示真实统计（数据源/数据集/页面/分享）与近 7 天新建柱状图，「最近编辑的页面」可直接设计/预览、「最近的数据集」整行跳编辑页；页面列表新增「预览」按钮直达只读预览页；设计器图片组件「选择本地图片」上传 240KB PNG → 画布与预览页渲染、图片地址保存为 `data:image/png;base64,...`，保存后刷新仍保留。
+13. 缩放：设计器工具栏显示「缩放 xx% / 适应窗口 / 100%」，在画布上滚轮 3 格 31%→41%、点击 100% 精确为 100%（`stage` 宽 1920px）、点百分比回到适应窗口；连续滚动到达 300% / 10% 上下限后不再变化；100% 下拖动 40/20 像素 → 组件 x/y 各 +40/+20，214% 下同样拖动 → x/y 各 +20/+10（无漂移）；预览页 56%→68% 且以光标为锚点、点击百分比复位 56%；大屏 72%→79%、公开查看页 72%→87% 均生效。
+14. 数据过滤：数据集编辑页「数据过滤」卡片回显规则（名称/表达式/启用/上移下移/删除）；规则 `AMOUNT > 100` 预览显示「过滤前 3 行 → 返回 2 行」（华东 120 / 华北 150）；追加 `REGION != '华东'` 后「返回 1 行」（华北 150）；非法表达式 `AMOUNT >` 校验返回「过滤规则「金额大于100」表达式错误：第 9 个字符处表达式不完整，缺少操作数」；保存后详情回显两条规则、列表显示「2 条过滤」，绑定该数据集的设计器图表同步只剩过滤后的数据。
 
 ---
 
@@ -238,7 +242,8 @@ docker compose --env-file deploy/.env up -d --build
 | GET/PUT/DELETE | `/api/datasets/{id}` | `dataset:list/edit/remove` | 详情 / 修改（字段与参数整体覆盖）/ 逻辑删除 |
 | PUT | `/api/datasets/{id}/status` | `dataset:edit` | 启用/停用 |
 | POST | `/api/datasets/preview` | `dataset:add` | 预览未保存的 SQL（参数占位 `:name`） |
-| POST | `/api/datasets/{id}/preview` | `dataset:list` | 预览已保存数据集 |
+| POST | `/api/datasets/{id}/preview` | `dataset:list` | 预览已保存数据集（可传 `filterRules` 覆盖已保存规则，用于保存前试过滤） |
+| POST | `/api/datasets/validate-filters` | `dataset:add` | 校验过滤规则表达式，返回 `{valid:true}` 或 400 + 规则名/字符位置 |
 | GET | `/api/datasets/options` | 登录 | 数据集下拉选项 |
 | GET/POST | `/api/pages` | `page:list/add` | 页面分页 / 新建（含组件） |
 | GET/PUT/DELETE | `/api/pages/{id}` | `page:list/edit/remove` | 详情 / 整体保存（组件为空时保留原组件）/ 逻辑删除 |

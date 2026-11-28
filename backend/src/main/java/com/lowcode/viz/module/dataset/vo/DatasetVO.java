@@ -1,5 +1,6 @@
 package com.lowcode.viz.module.dataset.vo;
 
+import com.lowcode.viz.module.dataset.dto.FilterRuleRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
@@ -39,4 +40,7 @@ public class DatasetVO {
     private List<DatasetFieldVO> fields;
 
     private List<DatasetParamVO> params;
+
+    @Schema(description = "数据过滤规则列表")
+    private List<FilterRuleRequest> filterRules;
 }

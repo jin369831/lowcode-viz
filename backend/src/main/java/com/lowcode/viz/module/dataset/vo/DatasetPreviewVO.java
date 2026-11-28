@@ -23,7 +23,13 @@ public class DatasetPreviewVO {
     @Schema(description = "实际返回行数（最多 200）")
     private Integer rowCount;
 
-    @Schema(description = "SQL 命中行数超过 200 时为 true")
+    @Schema(description = "过滤前的查询行数（最多统计 500 行）")
+    private Integer totalRows;
+
+    @Schema(description = "过滤并截断后实际返回的行数（最多 200）")
+    private Integer returnedRows;
+
+    @Schema(description = "过滤后行数超过 200 时为 true")
     private Boolean truncated;
 
     @Schema(description = "执行耗时（毫秒）")

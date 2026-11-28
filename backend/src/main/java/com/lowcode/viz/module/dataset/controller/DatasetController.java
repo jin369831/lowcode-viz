@@ -8,11 +8,15 @@ import com.lowcode.viz.common.enums.BusinessType;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewParamsRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetPreviewRequest;
 import com.lowcode.viz.module.dataset.dto.DatasetSaveRequest;
+import com.lowcode.viz.module.dataset.dto.FilterRuleRequest;
+import com.lowcode.viz.module.dataset.dto.FilterRulesRequest;
+import com.lowcode.viz.module.dataset.filter.DatasetFilterEvaluator;
 import com.lowcode.viz.module.dataset.service.DatasetPreviewService;
 import com.lowcode.viz.module.dataset.service.DatasetService;
 import com.lowcode.viz.module.dataset.vo.DatasetOptionVO;
 import com.lowcode.viz.module.dataset.vo.DatasetPreviewVO;
 import com.lowcode.viz.module.dataset.vo.DatasetVO;
+import com.lowcode.viz.module.dataset.vo.ValidateFiltersVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -43,6 +47,8 @@ public class DatasetController {
     private final DatasetService datasetService;
 
     private final DatasetPreviewService datasetPreviewService;
+
+    private final DatasetFilterEvaluator filterEvaluator;
 
     /** 分页查询数据集 */
     @Operation(summary = "数据集分页列表")
@@ -119,7 +125,8 @@ public class DatasetController {
     public Result<DatasetPreviewVO> previewById(@PathVariable Long id,
                                                 @RequestBody(required = false) DatasetPreviewParamsRequest request) {
         Map<String, String> params = request == null ? null : request.getParams();
-        return Result.success(datasetPreviewService.previewDataset(id, params));
+        List<FilterRuleRequest> filterRules = request == null ? null : request.getFilterRules();
+        return Result.success(datasetPreviewService.previewDataset(id, params, filterRules));
     }
 
     /** 数据集下拉选项（登录即可） */
@@ -127,5 +134,14 @@ public class DatasetController {
     @GetMapping("/options")
     public Result<List<DatasetOptionVO>> options() {
         return Result.success(datasetService.options());
+    }
+
+    /** 校验数据过滤规则表达式（不落库） */
+    @Operation(summary = "校验数据过滤规则")
+    @PostMapping("/validate-filters")
+    @PreAuthorize("hasAuthority('dataset:add')")
+    public Result<ValidateFiltersVO> validateFilters(@Valid @RequestBody FilterRulesRequest request) {
+        filterEvaluator.validateRules(request.getFilterRules());
+        return Result.success(new ValidateFiltersVO(true));
     }
 }

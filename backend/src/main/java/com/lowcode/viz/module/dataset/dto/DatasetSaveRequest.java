@@ -43,4 +43,9 @@ public class DatasetSaveRequest {
     @Valid
     @Schema(description = "参数元数据列表")
     private List<DatasetParamRequest> params;
+
+    @Valid
+    @Size(max = 10, message = "过滤规则最多 10 条")
+    @Schema(description = "数据过滤规则列表，多规则为 AND 关系")
+    private List<FilterRuleRequest> filterRules;
 }

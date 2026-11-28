@@ -127,6 +127,7 @@ CREATE TABLE ds_dataset
     datasource_id BIGINT       NOT NULL,
     sql_text      TEXT,
     description   VARCHAR(255) DEFAULT NULL,
+    filter_rules  TEXT,
     status        TINYINT      NOT NULL DEFAULT 1,
     deleted       TINYINT      NOT NULL DEFAULT 0,
     create_by     VARCHAR(64)  DEFAULT NULL,
