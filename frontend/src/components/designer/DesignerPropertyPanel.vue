@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Bottom, Collection, CopyDocument, Delete, Refresh, Top, Upload } from '@element-plus/icons-vue'
+import { Bottom, Collection, CopyDocument, Delete, Plus, Refresh, Top, Upload } from '@element-plus/icons-vue'
 import { useComponentEditor } from '@/composables/useComponentEditor'
 import { validateImageFile } from '@/utils/workbench'
+import {
+  MAX_COMPONENT_FILTERS,
+  isValueLessOp,
+  validateComponentFilter,
+} from '@/utils/componentFilter'
+import { COMPONENT_FILTER_OPS } from '@/types/api'
+import type { ComponentFilter } from '@/types/api'
 import {
   MAX_PREVIEW_ROWS,
   METRIC_AGG_OPTIONS,
@@ -36,7 +43,7 @@ const props = defineProps<{
   /** 读取组件绑定的预览行（指标卡聚合预览用） */
   rowsFor: (component: PageComponent) => Record<string, unknown>[] | undefined
   ensureDataset: (datasetId: number) => Promise<void>
-  refreshDataset: (datasetId: number) => Promise<void>
+  refreshDataset: (datasetId: number, filters?: readonly ComponentFilter[]) => Promise<void>
   commit: () => void
   /** 是否可把当前组件存为组件模板（template:add 且页面已保存） */
   canSaveTemplate?: boolean
@@ -57,7 +64,7 @@ const editor = useComponentEditor({
   canvasSize: () => props.canvas,
   commit: () => props.commit(),
   ensureDataset: (datasetId) => props.ensureDataset(datasetId),
-  refreshDataset: (datasetId) => props.refreshDataset(datasetId),
+  refreshDataset: (datasetId, filters) => props.refreshDataset(datasetId, filters),
   fieldsFor: (datasetId) => props.fieldsFor(datasetId),
   rowsFor: (component) => props.rowsFor(component),
 })
@@ -85,6 +92,69 @@ const {
 const typeLabel = computed(() =>
   props.selected ? componentMeta(props.selected.compType).label : '',
 )
+
+/* ---------------------- 组件级数据过滤（P1） ---------------------- */
+// filters 存在 data 上：契约要求随组件一起保存，未绑定数据集时禁用编辑。
+const filterRows = computed<ComponentFilter[]>(() => props.selected?.data?.filters ?? [])
+const hasDataset = computed(() => Boolean(props.selected?.data?.datasetId))
+/** 文本 / 图片组件不取数，不需要过滤条件 */
+const showFilterSection = computed(() => {
+  const type = props.selected?.compType
+  return Boolean(type) && type !== 'TEXT' && type !== 'IMAGE'
+})
+
+/** 单行校验：尚未填写完整的新行不提前报错 */
+function filterRowError(filter: ComponentFilter): string {
+  if (!filter.field.trim() && !filter.value.trim()) {
+    return ''
+  }
+  if (filter.field.trim() && !filter.value.trim() && isValueLessOp(filter.op)) {
+    return ''
+  }
+  return validateComponentFilter(filter) ?? ''
+}
+
+/** 写回组件 data.filters 并记入撤销栈；条件变化后按新签名重新取数 */
+function commitFilters(next: ComponentFilter[]): void {
+  const item = props.selected
+  if (!item?.data) {
+    return
+  }
+  item.data.filters = next.slice(0, MAX_COMPONENT_FILTERS)
+  props.commit()
+  const datasetId = item.data.datasetId
+  if (datasetId) {
+    // 缓存键随过滤签名变化，这里主动拉取新条件下的数据供画布渲染
+    void props.refreshDataset(datasetId, item.data.filters)
+  }
+}
+
+function addFilter(): void {
+  if (!hasDataset.value) {
+    return
+  }
+  if (filterRows.value.length >= MAX_COMPONENT_FILTERS) {
+    ElMessage.warning(`组件过滤条件最多 ${MAX_COMPONENT_FILTERS} 条`)
+    return
+  }
+  commitFilters([...filterRows.value, { field: '', op: 'EQ', value: '' }])
+}
+
+function updateFilter(index: number, patch: Partial<ComponentFilter>): void {
+  if (!hasDataset.value) {
+    return
+  }
+  commitFilters(filterRows.value.map((item, i) => (i === index ? { ...item, ...patch } : { ...item })))
+}
+
+function removeFilterAt(index: number): void {
+  commitFilters(filterRows.value.filter((_, i) => i !== index))
+}
+
+/** 操作符变更：el-select 的值先收敛为 ComponentFilterOp */
+function setFilterOp(index: number, value: unknown): void {
+  updateFilter(index, { op: value as ComponentFilter['op'] })
+}
 
 /** 隐藏的文件选择框（图片组件本地上传用） */
 const imageInputRef = ref<HTMLInputElement | null>(null)
@@ -575,6 +645,79 @@ function handleImageFile(event: Event): void {
                   :max="MAX_PREVIEW_ROWS"
                   @change="setLimit($event)"
                 />
+              </el-form-item>
+
+              <!-- 组件级过滤（P1）：多条 AND，随组件一起保存 -->
+              <el-form-item v-if="showFilterSection" label="组件过滤">
+                <div class="designer__filters">
+                  <div v-for="(filter, index) in filterRows" :key="index" class="designer__filter-item">
+                    <div class="designer__filter-row">
+                      <el-select
+                        class="designer__filter-field"
+                        :model-value="filter.field"
+                        placeholder="字段"
+                        filterable
+                        allow-create
+                        default-first-option
+                        :disabled="!hasDataset"
+                        @change="updateFilter(index, { field: String($event ?? '') })"
+                      >
+                        <el-option
+                          v-for="field in selectedFields"
+                          :key="field.columnName"
+                          :label="`${field.columnLabel || field.columnName}（${field.columnName}）`"
+                          :value="field.columnName"
+                        />
+                      </el-select>
+                      <el-select
+                        class="designer__filter-op"
+                        :model-value="filter.op"
+                        :disabled="!hasDataset"
+                        @change="setFilterOp(index, $event)"
+                      >
+                        <el-option
+                          v-for="op in COMPONENT_FILTER_OPS"
+                          :key="op.value"
+                          :label="op.label"
+                          :value="op.value"
+                        />
+                      </el-select>
+                      <el-input
+                        v-if="!isValueLessOp(filter.op)"
+                        class="designer__filter-value"
+                        :model-value="filter.value"
+                        placeholder="值（IN 用英文逗号分隔）"
+                        :disabled="!hasDataset"
+                        @change="updateFilter(index, { value: $event })"
+                      />
+                      <el-button
+                        :icon="Delete"
+                        circle
+                        size="small"
+                        title="删除过滤条件"
+                        :disabled="!hasDataset"
+                        @click="removeFilterAt(index)"
+                      />
+                    </div>
+                    <div v-if="filterRowError(filter)" class="designer__filter-error">
+                      {{ filterRowError(filter) }}
+                    </div>
+                  </div>
+                  <el-button
+                    size="small"
+                    :icon="Plus"
+                    :disabled="!hasDataset || filterRows.length >= MAX_COMPONENT_FILTERS"
+                    @click="addFilter"
+                  >
+                    添加条件
+                  </el-button>
+                  <div class="designer__filter-hint">
+                    <template v-if="hasDataset">
+                      多条条件之间为 AND，最多 {{ MAX_COMPONENT_FILTERS }} 条；「为空 / 不为空」无需填写值。
+                    </template>
+                    <template v-else>选择数据集后可配置组件过滤条件。</template>
+                  </div>
+                </div>
               </el-form-item>
 
               <el-form-item>

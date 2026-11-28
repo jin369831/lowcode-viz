@@ -6,7 +6,12 @@ import { Back, EditPen, Refresh } from '@element-plus/icons-vue'
 import PageRenderer from '@/components/designer/PageRenderer.vue'
 import { getPage } from '@/api/page'
 import { previewSavedDataset } from '@/api/dataset'
-import { DEFAULT_CANVAS, collectDatasetIds } from '@/utils/designer'
+import { DEFAULT_CANVAS } from '@/utils/designer'
+import {
+  buildComponentPreviewRequests,
+  previewCacheKey,
+  type ComponentPreviewRequest,
+} from '@/utils/componentFilter'
 import type { DatasetPreviewColumn, PageDetailVO } from '@/types/api'
 
 /**
@@ -20,8 +25,8 @@ const router = useRouter()
 const page = ref<PageDetailVO | null>(null)
 const loading = ref(false)
 const rowsLoading = ref(false)
-const datasetRows = ref<Record<number, Record<string, unknown>[]>>({})
-const datasetColumns = ref<Record<number, DatasetPreviewColumn[]>>({})
+const datasetRows = ref<Record<string, Record<string, unknown>[]>>({})
+const datasetColumns = ref<Record<string, DatasetPreviewColumn[]>>({})
 
 /** 页面实际缩放比例（由 PageRenderer 上报，用于工具栏百分比） */
 const scale = ref(0.4)
@@ -34,18 +39,23 @@ function resetZoom(): void {
   rendererRef.value?.resetZoom()
 }
 
-async function loadRows(datasetId: number): Promise<void> {
-  if (datasetRows.value[datasetId]) {
+/** 按「数据集 + 组件过滤签名」取数，同数据集不同条件各自缓存 */
+async function loadRows(request: ComponentPreviewRequest): Promise<void> {
+  const key = previewCacheKey(request.datasetId, request.filters)
+  if (datasetRows.value[key]) {
     return
   }
   try {
-    const preview = await previewSavedDataset(datasetId, { params: {} })
-    datasetRows.value[datasetId] = preview.rows
-    datasetColumns.value[datasetId] = preview.columns
+    const preview = await previewSavedDataset(request.datasetId, {
+      params: {},
+      componentFilters: request.filters,
+    })
+    datasetRows.value[key] = preview.rows
+    datasetColumns.value[key] = preview.columns
   } catch {
     // 单个数据集失败不影响其他组件，组件显示占位
-    datasetRows.value[datasetId] = []
-    datasetColumns.value[datasetId] = []
+    datasetRows.value[key] = []
+    datasetColumns.value[key] = []
   }
 }
 
@@ -60,10 +70,10 @@ async function loadPage(): Promise<void> {
   try {
     const detail = await getPage(Number(rawId))
     page.value = detail
-    const datasetIds = collectDatasetIds(detail.components ?? [])
-    if (datasetIds.length > 0) {
+    const requests = buildComponentPreviewRequests(detail.components ?? [])
+    if (requests.length > 0) {
       rowsLoading.value = true
-      await Promise.all(datasetIds.map((datasetId) => loadRows(datasetId)))
+      await Promise.all(requests.map((request) => loadRows(request)))
     }
   } catch {
     // 错误提示由拦截器统一处理

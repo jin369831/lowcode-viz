@@ -11,7 +11,7 @@ import {
   readString,
   type CanvasSize,
 } from '@/utils/designer'
-import type { DatasetField, MetricAgg, PageComponent } from '@/types/api'
+import type { ComponentFilter, DatasetField, MetricAgg, PageComponent } from '@/types/api'
 
 /**
  * 选中组件的属性读写：
@@ -28,8 +28,8 @@ export interface ComponentEditorDeps {
   commit: () => void
   /** 确保数据集字段已加载 */
   ensureDataset: (datasetId: number) => Promise<void>
-  /** 强制刷新数据集预览数据 */
-  refreshDataset: (datasetId: number) => Promise<void>
+  /** 强制刷新数据集预览数据（可带组件过滤条件） */
+  refreshDataset: (datasetId: number, filters?: readonly ComponentFilter[]) => Promise<void>
   /** 读取数据集字段 */
   fieldsFor: (datasetId: number | null | undefined) => DatasetField[]
   /** 读取组件绑定的预览行（用于指标卡预览值） */
@@ -132,6 +132,8 @@ export function useComponentEditor(deps: ComponentEditorDeps): ComponentEditorCo
     item.data.datasetId = typeof value === 'number' && value > 0 ? value : null
     item.data.dimensionField = ''
     item.data.metrics = []
+    // 换数据集后列名可能变化，清空组件过滤条件避免残留无效字段
+    item.data.filters = []
     if (item.data.datasetId) {
       void deps.ensureDataset(item.data.datasetId)
     }
@@ -217,7 +219,7 @@ export function useComponentEditor(deps: ComponentEditorDeps): ComponentEditorCo
       ElMessage.warning('请先选择数据集')
       return
     }
-    await deps.refreshDataset(datasetId)
+    await deps.refreshDataset(datasetId, deps.selected()?.data?.filters)
     ElMessage.success('数据已刷新')
   }
 

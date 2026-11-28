@@ -1,6 +1,8 @@
 import { ref, type Ref } from 'vue'
 import { datasetOptions as fetchDatasetOptions, getDataset, previewSavedDataset } from '@/api/dataset'
+import { buildComponentFilters, previewCacheKey } from '@/utils/componentFilter'
 import type {
+  ComponentFilter,
   DatasetField,
   DatasetOption,
   DatasetPreviewColumn,
@@ -11,26 +13,29 @@ import type {
  * 设计器的数据集数据缓存：
  * - 下拉选项；
  * - 每个数据集的字段（属性面板的维度 / 指标下拉）；
- * - 每个数据集的预览行 / 列（画布渲染用）。
+ * - 预览行 / 列（画布渲染用），按「数据集 + 组件过滤签名」缓存：
+ *   同一数据集上两个组件配置不同过滤条件时互不覆盖（P1 组件过滤）。
  *
- * 全部按数据集 id 缓存，失败时回退为空数组，不阻塞设计器编辑。
+ * 字段只与数据集有关；行数据失败时回退为空数组，不阻塞设计器编辑。
  */
 export interface DesignerDatasetStore {
   options: Ref<DatasetOption[]>
   /** datasetId -> 字段列表 */
   fields: Ref<Record<number, DatasetField[]>>
-  /** datasetId -> 预览行 */
-  rows: Ref<Record<number, Record<string, unknown>[]>>
-  /** datasetId -> 预览列 */
-  columns: Ref<Record<number, DatasetPreviewColumn[]>>
+  /** 取数缓存键（`datasetId|过滤签名`）-> 预览行 */
+  rows: Ref<Record<string, Record<string, unknown>[]>>
+  /** 取数缓存键 -> 预览列 */
+  columns: Ref<Record<string, DatasetPreviewColumn[]>>
   /** 加载数据集下拉选项 */
   loadOptions: () => Promise<void>
-  /** 确保某数据集的字段与预览数据已加载（已缓存则跳过） */
+  /** 确保某数据集的字段与无过滤预览数据已加载（已缓存则跳过） */
   ensure: (datasetId: number, force?: boolean) => Promise<void>
+  /** 确保单个组件的字段与带过滤的预览数据已加载 */
+  ensureComponent: (component: PageComponent, force?: boolean) => Promise<void>
   /** 确保当前所有组件绑定的数据集都已加载 */
   ensureForComponents: (components: readonly PageComponent[]) => Promise<void>
-  /** 强制刷新预览数据（数据集参数变化后使用） */
-  refresh: (datasetId: number) => Promise<void>
+  /** 强制刷新预览数据（可带组件过滤条件） */
+  refresh: (datasetId: number, filters?: readonly ComponentFilter[]) => Promise<void>
   fieldsFor: (datasetId: number | null | undefined) => DatasetField[]
   rowsFor: (component: PageComponent) => Record<string, unknown>[] | undefined
   columnsFor: (component: PageComponent) => DatasetPreviewColumn[]
@@ -45,8 +50,8 @@ function componentDatasetId(component: PageComponent): number | null {
 export function useDesignerDataset(): DesignerDatasetStore {
   const options = ref<DatasetOption[]>([])
   const fields = ref<Record<number, DatasetField[]>>({})
-  const rows = ref<Record<number, Record<string, unknown>[]>>({})
-  const columns = ref<Record<number, DatasetPreviewColumn[]>>({})
+  const rows = ref<Record<string, Record<string, unknown>[]>>({})
+  const columns = ref<Record<string, DatasetPreviewColumn[]>>({})
 
   async function loadOptions(): Promise<void> {
     try {
@@ -68,45 +73,69 @@ export function useDesignerDataset(): DesignerDatasetStore {
     }
   }
 
-  async function loadRows(datasetId: number, force = false): Promise<void> {
-    if (!force && rows.value[datasetId]) {
+  async function loadRows(
+    datasetId: number,
+    filters?: readonly ComponentFilter[],
+    force = false,
+  ): Promise<void> {
+    const cleaned = buildComponentFilters(filters)
+    const key = previewCacheKey(datasetId, cleaned)
+    if (!force && rows.value[key]) {
       return
     }
     if (force) {
-      delete rows.value[datasetId]
-      delete columns.value[datasetId]
+      delete rows.value[key]
+      delete columns.value[key]
     }
     try {
-      const preview = await previewSavedDataset(datasetId, { params: {} })
-      rows.value[datasetId] = preview.rows
-      columns.value[datasetId] = preview.columns
+      const preview = await previewSavedDataset(datasetId, {
+        params: {},
+        componentFilters: cleaned.length > 0 ? cleaned : undefined,
+      })
+      rows.value[key] = preview.rows
+      columns.value[key] = preview.columns
     } catch {
       // 数据加载失败时组件显示「暂无数据」，不阻塞整页编辑
-      rows.value[datasetId] = []
-      columns.value[datasetId] = []
+      rows.value[key] = []
+      columns.value[key] = []
     }
   }
 
   async function ensure(datasetId: number, force = false): Promise<void> {
     await loadFields(datasetId)
-    await loadRows(datasetId, force)
+    await loadRows(datasetId, undefined, force)
+  }
+
+  async function ensureComponent(component: PageComponent, force = false): Promise<void> {
+    const datasetId = componentDatasetId(component)
+    if (datasetId === null) {
+      return
+    }
+    await loadFields(datasetId)
+    await loadRows(datasetId, component.data?.filters, force)
   }
 
   async function ensureForComponents(components: readonly PageComponent[]): Promise<void> {
-    const ids = new Set<number>()
+    const seen = new Set<string>()
     for (const component of components) {
       const datasetId = componentDatasetId(component)
-      if (datasetId !== null) {
-        ids.add(datasetId)
+      if (datasetId === null) {
+        continue
       }
-    }
-    for (const datasetId of ids) {
-      await ensure(datasetId)
+      const key = previewCacheKey(datasetId, component.data?.filters)
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      await ensureComponent(component)
     }
   }
 
-  async function refresh(datasetId: number): Promise<void> {
-    await loadRows(datasetId, true)
+  async function refresh(
+    datasetId: number,
+    filters?: readonly ComponentFilter[],
+  ): Promise<void> {
+    await loadRows(datasetId, filters, true)
   }
 
   function fieldsFor(datasetId: number | null | undefined): DatasetField[] {
@@ -118,12 +147,18 @@ export function useDesignerDataset(): DesignerDatasetStore {
 
   function rowsFor(component: PageComponent): Record<string, unknown>[] | undefined {
     const datasetId = componentDatasetId(component)
-    return datasetId === null ? undefined : rows.value[datasetId]
+    if (datasetId === null) {
+      return undefined
+    }
+    return rows.value[previewCacheKey(datasetId, component.data?.filters)]
   }
 
   function columnsFor(component: PageComponent): DatasetPreviewColumn[] {
     const datasetId = componentDatasetId(component)
-    return datasetId === null ? [] : (columns.value[datasetId] ?? [])
+    if (datasetId === null) {
+      return []
+    }
+    return columns.value[previewCacheKey(datasetId, component.data?.filters)] ?? []
   }
 
   return {
@@ -133,6 +168,7 @@ export function useDesignerDataset(): DesignerDatasetStore {
     columns,
     loadOptions,
     ensure,
+    ensureComponent,
     ensureForComponents,
     refresh,
     fieldsFor,

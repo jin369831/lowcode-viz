@@ -6,7 +6,7 @@ import { ArrowLeft, FullScreen, Refresh } from '@element-plus/icons-vue'
 import PageRenderer from '@/components/designer/PageRenderer.vue'
 import { getPage } from '@/api/page'
 import { useDatasetPreview } from '@/composables/useDatasetPreview'
-import { collectDatasetIds } from '@/utils/designer'
+import { buildComponentPreviewRequests } from '@/utils/componentFilter'
 import { normalizeSnapshotComponents, parseCanvasJson } from '@/utils/view'
 import type { CanvasConfig, PageComponent } from '@/types/api'
 import type { DatasetPreviewColumn } from '@/types/api'
@@ -39,7 +39,7 @@ function handleResetZoom(): void {
 
 const { rows, columns, loading: dataLoading, load: loadPreviewData } = useDatasetPreview()
 
-const datasetColumns = computed<Record<number, DatasetPreviewColumn[]>>(() => columns.value)
+const datasetColumns = computed<Record<string, DatasetPreviewColumn[]>>(() => columns.value)
 
 async function loadPage(): Promise<void> {
   if (!Number.isInteger(pageId.value) || pageId.value <= 0) {
@@ -54,7 +54,7 @@ async function loadPage(): Promise<void> {
     components.value = normalizeSnapshotComponents(detail.components)
     document.title = `${detail.name} - 大屏预览`
     loading.value = false
-    await loadPreviewData(collectDatasetIds(components.value), { force: true })
+    await loadPreviewData(buildComponentPreviewRequests(components.value), { force: true })
   } catch {
     loading.value = false
     // 请求拦截器已提示具体错误，这里只负责离开空屏
@@ -70,9 +70,9 @@ async function handleRefresh(): Promise<void> {
 
 /** 定时刷新：只重取数据，避免整页重绘 */
 async function silentRefresh(): Promise<void> {
-  const ids = collectDatasetIds(components.value)
-  if (ids.length > 0) {
-    await loadPreviewData(ids, { force: true })
+  const requests = buildComponentPreviewRequests(components.value)
+  if (requests.length > 0) {
+    await loadPreviewData(requests, { force: true })
   }
 }
 

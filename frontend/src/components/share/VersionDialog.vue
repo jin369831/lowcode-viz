@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageRenderer from '@/components/designer/PageRenderer.vue'
 import { getPageVersion, listPageVersions, restorePageVersion } from '@/api/page'
 import { useDatasetPreview } from '@/composables/useDatasetPreview'
-import { collectDatasetIds } from '@/utils/designer'
+import { buildComponentPreviewRequests } from '@/utils/componentFilter'
 import { formatExpireAt, normalizeSnapshotComponents, parseCanvasJson } from '@/utils/view'
 import type { CanvasConfig, PageComponent, PageVersionVO } from '@/types/api'
 
@@ -85,7 +85,7 @@ async function handleViewSnapshot(raw: unknown): Promise<void> {
     const detail = await getPageVersion(props.pageId, version.id)
     snapshotCanvas.value = parseCanvasJson(detail.snapshot.page.canvasJson)
     snapshotComponents.value = normalizeSnapshotComponents(detail.snapshot.components)
-    await loadSnapshotData(collectDatasetIds(snapshotComponents.value), { force: true })
+    await loadSnapshotData(buildComponentPreviewRequests(snapshotComponents.value), { force: true })
   } catch {
     snapshotComponents.value = []
   } finally {

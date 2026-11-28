@@ -369,3 +369,55 @@
   object-fit: contain;
   background: repeating-conic-gradient(#f5f7fa 0% 25%, #ffffff 0% 50%) 50% / 12px 12px;
 }
+
+/* ------------------- 组件过滤（P1） ------------------- */
+.designer__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.designer__filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.designer__filter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px 24px;
+  align-items: center;
+  gap: 6px;
+}
+
+.designer__filter-field {
+  min-width: 0;
+}
+
+.designer__filter-op {
+  width: 82px;
+}
+
+.designer__filter-value {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* 删除按钮固定在首行末尾，值输入独占第二行 */
+.designer__filter-row > .el-button {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.designer__filter-error {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.designer__filter-hint {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}

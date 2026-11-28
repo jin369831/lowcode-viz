@@ -89,12 +89,15 @@ export function verifyViewPassword(token: string, password: string): Promise<Vie
  * 匿名查看端取数：POST /api/view/{token}/datasets/{id}/preview。
  *
  * 后端按分享快照校验：只能读取该页面引用过的数据集；PASSWORD 模式需带 X-View-Ticket。
+ * P1 组件过滤：传 componentUid，由服务端读取快照中该组件的 data.filters 并应用，
+ * 客户端不传 componentFilters（防止匿名用户去掉过滤看全量）。
  * 失败返回 null，让组件显示「暂无数据」占位，不阻塞整页。
  */
 export async function loadViewDatasetPreview(
   token: string,
   datasetId: number,
   ticket?: string | null,
+  componentUid?: string,
 ): Promise<DatasetPreview | null> {
   if (!(datasetId > 0) || !token.trim()) {
     return null
@@ -107,7 +110,10 @@ export async function loadViewDatasetPreview(
   if (ticket && ticket.trim()) {
     headers['X-View-Ticket'] = ticket.trim()
   }
-  const payload: DatasetSavedPreviewPayload = { params: {} }
+  const payload: DatasetSavedPreviewPayload & { componentUid?: string } = { params: {} }
+  if (componentUid && componentUid.trim()) {
+    payload.componentUid = componentUid.trim()
+  }
   try {
     return await unwrap<DatasetPreview>(viewClient.post(path, payload, { headers }))
   } catch {

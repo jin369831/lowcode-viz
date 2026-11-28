@@ -189,6 +189,19 @@ describe('normalizeComponentData', () => {
     expect(normalizeComponentData({ datasetId: 1, limit: 0 })?.limit).toBe(1)
     expect(normalizeComponentData({ datasetId: 1, limit: 50 })?.limit).toBe(50)
   })
+
+  it('保留并清洗组件过滤条件', () => {
+    const data = normalizeComponentData({
+      datasetId: 1,
+      filters: [
+        { field: ' REGION ', op: 'EQ', value: ' 华东 ' },
+        { field: '', op: 'EQ', value: '忽略' },
+      ],
+    })
+    expect(data?.filters).toEqual([{ field: 'REGION', op: 'EQ', value: '华东' }])
+    // 没有过滤条件时不额外写入 filters 字段
+    expect(normalizeComponentData({ datasetId: 1 })?.filters).toBeUndefined()
+  })
 })
 
 describe('normalizeSnapshotComponents', () => {

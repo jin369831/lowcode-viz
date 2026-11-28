@@ -4,6 +4,7 @@ import ComponentRenderer from '@/components/designer/ComponentRenderer.vue'
 import type { CanvasConfig, DatasetPreviewColumn, PageComponent } from '@/types/api'
 import { useWheelZoom } from '@/composables/useWheelZoom'
 import { computeFitScale } from '@/utils/view'
+import { previewCacheKey } from '@/utils/componentFilter'
 
 /**
  * 只读页面渲染器（P0 四期 + P1 缩放）：公开查看端 / 大屏预览 / 版本快照共用。
@@ -18,10 +19,10 @@ const props = withDefaults(
     canvas: CanvasConfig
     /** 页面组件（只读） */
     components: readonly PageComponent[]
-    /** 数据集 id -> 行数据；缺省时组件显示「数据加载中…」 */
-    rows?: Record<number, Record<string, unknown>[]> | undefined
-    /** 数据集 id -> 列定义（表格组件用） */
-    columns?: Record<number, DatasetPreviewColumn[]> | undefined
+    /** 取数缓存键（`datasetId` 或 `datasetId|过滤签名`）-> 行数据；缺省时组件显示「数据加载中…」 */
+    rows?: Record<string, Record<string, unknown>[]> | undefined
+    /** 取数缓存键 -> 列定义（表格组件用） */
+    columns?: Record<string, DatasetPreviewColumn[]> | undefined
     /** 是否正在取数（用于区分「加载中」与「暂无数据」） */
     loading?: boolean
     /** 空态文案 */
@@ -85,26 +86,54 @@ function itemStyle(component: PageComponent): Record<string, string> {
   }
 }
 
-/** 组件的数据行：未绑定时给 undefined（渲染器内部会忽略） */
-function rowsFor(component: PageComponent): Record<string, unknown>[] | undefined {
+/**
+ * 组件取数键：P1 组件过滤后同一数据集可能有多种过滤条件，
+ * 用「数据集 + 过滤签名」定位缓存；未带过滤时键为 `${id}|`。
+ */
+/**
+ * 组件的取数缓存键候选：
+ * - 公开查看端按组件 uid 取数（服务端按快照过滤），缓存键为 `${datasetId}|uid:${uid}`
+ * - 登录态按「数据集 + 过滤签名」缓存，同数据集不同条件互不覆盖
+ * 渲染时按优先级取第一个已加载的键。
+ */
+function cacheKeysOf(component: PageComponent): string[] {
   const datasetId = component.data?.datasetId
   if (!datasetId) {
+    return []
+  }
+  const keys: string[] = []
+  if (component.uid) {
+    keys.push(`${datasetId}|uid:${component.uid}`)
+  }
+  keys.push(previewCacheKey(datasetId, component.data?.filters))
+  keys.push(String(datasetId))
+  return keys
+}
+
+/** 组件的数据行：未绑定时给 undefined（渲染器内部会忽略） */
+function rowsFor(component: PageComponent): Record<string, unknown>[] | undefined {
+  const keys = cacheKeysOf(component)
+  if (keys.length === 0) {
     return undefined
   }
-  const loaded = props.rows?.[datasetId]
-  if (loaded) {
-    return loaded
+  for (const key of keys) {
+    const loaded = props.rows?.[key]
+    if (loaded) {
+      return loaded
+    }
   }
   // 取数尚未完成时保持「加载中」；完成后即使为空也返回空数组，显示「暂无数据」
   return props.loading ? undefined : []
 }
 
 function columnsFor(component: PageComponent): DatasetPreviewColumn[] {
-  const datasetId = component.data?.datasetId
-  if (!datasetId) {
-    return []
+  for (const key of cacheKeysOf(component)) {
+    const loaded = props.columns?.[key]
+    if (loaded) {
+      return loaded
+    }
   }
-  return props.columns?.[datasetId] ?? []
+  return []
 }
 
 function measure(): void {

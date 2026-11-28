@@ -8,6 +8,7 @@ import type {
   ShareAccessMode,
   ViewPageVO,
 } from '@/types/api'
+import { buildComponentFilters, normalizeComponentFilter } from './componentFilter'
 import { DEFAULT_CANVAS, MAX_PREVIEW_ROWS } from './designer'
 
 /**
@@ -221,12 +222,17 @@ export function normalizeComponentData(raw: unknown): ComponentData | null {
     MAX_PREVIEW_ROWS,
     Math.max(1, Math.round(numberOr(record.limit, MAX_PREVIEW_ROWS))),
   )
+  // 组件级过滤条件随快照下发给只读渲染，取数时按同一签名命中缓存
+  const filters = buildComponentFilters(
+    Array.isArray(record.filters) ? record.filters.map((item) => normalizeComponentFilter(item)) : [],
+  )
   return {
     datasetId,
     dimensionField:
       typeof record.dimensionField === 'string' ? record.dimensionField.trim() : '',
     metrics,
     limit,
+    ...(filters.length > 0 ? { filters } : {}),
   }
 }
 

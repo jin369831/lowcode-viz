@@ -11,7 +11,7 @@ import {
   verifyViewPassword,
 } from '@/api/view'
 import { useDatasetPreview } from '@/composables/useDatasetPreview'
-import { collectDatasetIds } from '@/utils/designer'
+import { buildViewPreviewRequests } from '@/utils/componentFilter'
 import {
   clearViewTicket,
   formatExpireAt,
@@ -53,7 +53,8 @@ const passwordError = ref('')
 const submitting = ref(false)
 
 const { rows, columns, loading: dataLoading, load: loadPreviewData } = useDatasetPreview(
-  (datasetId) => loadViewDatasetPreview(token.value, datasetId, ticket.value),
+  (request) =>
+    loadViewDatasetPreview(token.value, request.datasetId, ticket.value, request.componentUid),
 )
 
 /** 自动刷新：默认 60 秒，可切换 30 秒 / 3 分钟或关闭 */
@@ -120,11 +121,12 @@ function applyContent(page: ViewPageVO): void {
 
 /** 静默取数：已登录或持有效查看票据时尝试取数；失败则组件显示「暂无数据」占位，不阻塞整页 */
 async function refreshData(force: boolean): Promise<void> {
-  const ids = collectDatasetIds(components.value)
-  if (ids.length === 0) {
+  // 按组件取数：传 componentUid，由服务端读取快照中的组件过滤条件
+  const requests = buildViewPreviewRequests(components.value)
+  if (requests.length === 0) {
     return
   }
-  await loadPreviewData(ids, { force })
+  await loadPreviewData(requests, { force })
 }
 
 /** 错误统一转文案；401（ticket 失效）清除本地票据，回到密码框 */

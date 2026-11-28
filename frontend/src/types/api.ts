@@ -319,11 +319,15 @@ export interface DatasetPreviewPayload {
   params: Record<string, string>
   /** 即时预览时应用的过滤规则（后端会按 enabled 过滤） */
   filterRules?: DatasetFilterRule[]
+  /** 组件级过滤条件（设计器 / 预览页，登录态） */
+  componentFilters?: ComponentFilter[]
 }
 
 /** 已保存数据集预览入参（POST /api/datasets/{id}/preview） */
 export interface DatasetSavedPreviewPayload {
   params: Record<string, string>
+  /** 组件级过滤条件（无过滤时可省略） */
+  componentFilters?: ComponentFilter[]
 }
 
 /** 数据集下拉选项（GET /api/datasets/options） */
@@ -367,6 +371,46 @@ export interface MetricConfig {
   agg: MetricAgg
 }
 
+/** 组件过滤操作符（P1 组件级过滤，契约 §1.1） */
+export type ComponentFilterOp =
+  | 'EQ'
+  | 'NE'
+  | 'GT'
+  | 'GE'
+  | 'LT'
+  | 'LE'
+  | 'CONTAINS'
+  | 'STARTS_WITH'
+  | 'ENDS_WITH'
+  | 'IN'
+  | 'IS_NULL'
+  | 'NOT_NULL'
+
+/** 组件过滤条件：字段 + 操作符 + 值（IS_NULL / NOT_NULL 不需要值） */
+export interface ComponentFilter {
+  /** SQL 结果列名（不区分大小写） */
+  field: string
+  op: ComponentFilterOp
+  /** 比较值；IS_NULL / NOT_NULL 为空串 */
+  value: string
+}
+
+/** 操作符下拉选项（12 个操作符的中文 label） */
+export const COMPONENT_FILTER_OPS: ReadonlyArray<{ value: ComponentFilterOp; label: string }> = [
+  { value: 'EQ', label: '等于' },
+  { value: 'NE', label: '不等于' },
+  { value: 'GT', label: '大于' },
+  { value: 'GE', label: '大于等于' },
+  { value: 'LT', label: '小于' },
+  { value: 'LE', label: '小于等于' },
+  { value: 'CONTAINS', label: '包含' },
+  { value: 'STARTS_WITH', label: '前缀匹配' },
+  { value: 'ENDS_WITH', label: '后缀匹配' },
+  { value: 'IN', label: '属于集合' },
+  { value: 'IS_NULL', label: '为空' },
+  { value: 'NOT_NULL', label: '不为空' },
+]
+
 /** 组件数据绑定（viz_component.data_json）；文本/图片组件为 null */
 export interface ComponentData {
   /** 绑定的数据集 id，未绑定时为 null */
@@ -377,6 +421,8 @@ export interface ComponentData {
   metrics: MetricConfig[]
   /** 取数行数上限（≤200） */
   limit: number
+  /** 组件级过滤条件（P1，可选，最多 10 条，多条 AND） */
+  filters?: ComponentFilter[]
 }
 
 /**
