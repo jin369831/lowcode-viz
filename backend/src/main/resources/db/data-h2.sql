@@ -60,7 +60,11 @@ VALUES (1, 0, '工作台', 'C', '/workbench', 'workbench/index', 'workbench:view
        (39, 38, '参数新增', 'BUTTON', NULL, NULL, 'system:config:add', NULL, 1, 0, 1, 0, 'system'),
        (40, 38, '参数修改', 'BUTTON', NULL, NULL, 'system:config:edit', NULL, 2, 0, 1, 0, 'system'),
        (41, 38, '参数删除', 'BUTTON', NULL, NULL, 'system:config:remove', NULL, 3, 0, 1, 0, 'system'),
-       (42, 8, '菜单查看', 'BUTTON', NULL, NULL, 'system:menu:list', NULL, 4, 0, 1, 0, 'system');
+       (42, 8, '菜单查看', 'BUTTON', NULL, NULL, 'system:menu:list', NULL, 4, 0, 1, 0, 'system'),
+       (43, 5, '模板新增', 'BUTTON', NULL, NULL, 'template:add', NULL, 1, 0, 1, 0, 'system'),
+       (44, 5, '模板修改', 'BUTTON', NULL, NULL, 'template:edit', NULL, 2, 0, 1, 0, 'system'),
+       (45, 5, '模板删除', 'BUTTON', NULL, NULL, 'template:remove', NULL, 3, 0, 1, 0, 'system'),
+       (46, 5, '模板分类管理', 'BUTTON', NULL, NULL, 'template:category:manage', NULL, 4, 0, 1, 0, 'system');
 
 -- ADMIN：全部权限
 INSERT INTO sys_role_menu (role_id, menu_id)
@@ -71,13 +75,14 @@ INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 2, id FROM sys_menu
 WHERE perms IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset:list', 'dataset:add',
                 'dataset:edit', 'dataset:remove', 'page:list', 'page:add', 'page:edit', 'page:remove',
-                'page:publish', 'designer:view', 'template:list',
+                'page:publish', 'designer:view', 'template:list', 'template:add', 'template:edit',
+                'template:remove',
                 'share:list', 'share:add', 'share:edit', 'share:remove');
 
--- VIEWER：工作台、页面查看
+-- VIEWER：工作台、页面查看、模板市场浏览
 INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 3, id FROM sys_menu
-WHERE perms IN ('workbench:view', 'page:list');
+WHERE perms IN ('workbench:view', 'page:list', 'template:list');
 
 -- P0 五期：参数配置种子（与 schema-mysql.sql 保持一致）
 INSERT INTO sys_config (id, config_name, config_key, config_value, config_type, remark, deleted, create_by)

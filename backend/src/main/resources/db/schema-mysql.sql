@@ -286,6 +286,63 @@ CREATE TABLE IF NOT EXISTS `viz_share`
   DEFAULT CHARSET = utf8mb4 COMMENT ='页面分享链接表';
 
 -- ------------------------------------------------------------
+-- P1 模板市场：模板分类、模板、收藏
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `viz_template_category`
+(
+    `id`          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `name`        VARCHAR(64) NOT NULL COMMENT '分类名称',
+    `sort`        INT         NOT NULL DEFAULT 0 COMMENT '排序值，越小越靠前',
+    `status`      TINYINT     NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-停用',
+    `deleted`     TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`   VARCHAR(64) DEFAULT NULL COMMENT '创建人',
+    `create_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`   VARCHAR(64) DEFAULT NULL COMMENT '更新人',
+    `update_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_template_category_name` (`name`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='模板分类表';
+
+CREATE TABLE IF NOT EXISTS `viz_template`
+(
+    `id`             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `name`           VARCHAR(128) NOT NULL COMMENT '模板名称',
+    `type`           VARCHAR(16)  NOT NULL COMMENT '模板类型：PAGE/COMPONENT',
+    `category_id`    BIGINT       DEFAULT NULL COMMENT '分类 id',
+    `description`    VARCHAR(500) DEFAULT NULL COMMENT '模板描述',
+    `tags`           VARCHAR(200) DEFAULT NULL COMMENT '标签，逗号分隔',
+    `snapshot_json`  LONGTEXT COMMENT '快照 {schemaVersion,page,components}',
+    `datasets_json`  TEXT COMMENT '引用数据集清单 [{datasetId,datasetName,datasourceType,datasourceName}]',
+    `source_page_id` BIGINT       DEFAULT NULL COMMENT '来源页面 id',
+    `builtin`        TINYINT      NOT NULL DEFAULT 0 COMMENT '是否内置：1-是，0-否',
+    `status`         TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-已上架，0-已下架',
+    `use_count`      INT          NOT NULL DEFAULT 0 COMMENT '被使用次数',
+    `deleted`        TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-正常，1-已删除',
+    `create_by`      VARCHAR(64)  DEFAULT NULL COMMENT '创建人',
+    `create_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by`      VARCHAR(64)  DEFAULT NULL COMMENT '更新人',
+    `update_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_template_category` (`category_id`),
+    KEY `idx_template_type_status` (`type`, `status`),
+    KEY `idx_template_name` (`name`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='可视化模板表';
+
+CREATE TABLE IF NOT EXISTS `viz_template_favorite`
+(
+    `id`          BIGINT    NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `template_id` BIGINT    NOT NULL COMMENT '模板 id',
+    `user_id`     BIGINT    NOT NULL COMMENT '用户 id',
+    `create_time` DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '收藏时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_template_user` (`template_id`, `user_id`),
+    KEY `idx_template_favorite_user` (`user_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='模板收藏表';
+
+-- ------------------------------------------------------------
 -- P0 五期：登录日志、操作日志、字典、参数配置
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `sys_login_log`
@@ -452,7 +509,11 @@ VALUES (10, 2, '数据源新增', 'F', 'datasource:add', 1, 0, 1, 0, 'system'),
        (39, 38, '参数新增', 'BUTTON', 'system:config:add', 1, 0, 1, 0, 'system'),
        (40, 38, '参数修改', 'BUTTON', 'system:config:edit', 2, 0, 1, 0, 'system'),
        (41, 38, '参数删除', 'BUTTON', 'system:config:remove', 3, 0, 1, 0, 'system'),
-       (42, 8, '菜单查看', 'BUTTON', 'system:menu:list', 4, 0, 1, 0, 'system')
+       (42, 8, '菜单查看', 'BUTTON', 'system:menu:list', 4, 0, 1, 0, 'system'),
+       (43, 5, '模板新增', 'BUTTON', 'template:add', 1, 0, 1, 0, 'system'),
+       (44, 5, '模板修改', 'BUTTON', 'template:edit', 2, 0, 1, 0, 'system'),
+       (45, 5, '模板删除', 'BUTTON', 'template:remove', 3, 0, 1, 0, 'system'),
+       (46, 5, '模板分类管理', 'BUTTON', 'template:category:manage', 4, 0, 1, 0, 'system')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `perms` = VALUES(`perms`);
 
 -- ADMIN：全部权限
@@ -465,14 +526,15 @@ SELECT 2, `id` FROM `sys_menu`
 WHERE `deleted` = 0
   AND (`perms` IN ('workbench:view', 'datasource:list', 'datasource:test', 'dataset:list', 'dataset:add',
                    'dataset:edit', 'dataset:remove', 'page:list', 'page:add', 'page:edit', 'page:remove',
-                   'page:publish', 'designer:view', 'template:list',
+                   'page:publish', 'designer:view', 'template:list', 'template:add', 'template:edit',
+                   'template:remove',
                    'share:list', 'share:add', 'share:edit', 'share:remove'));
 
 -- VIEWER：工作台、页面查看
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
 SELECT 3, `id` FROM `sys_menu`
 WHERE `deleted` = 0
-  AND `perms` IN ('workbench:view', 'page:list');
+  AND `perms` IN ('workbench:view', 'page:list', 'template:list');
 
 -- P0 五期：参数配置种子
 INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `remark`, `deleted`, `create_by`)

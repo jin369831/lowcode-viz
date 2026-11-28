@@ -232,6 +232,10 @@
 }
 
 .designer__props-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 10px;
 }
 
@@ -297,4 +301,31 @@
 
 .designer__times {
   color: var(--el-text-color-secondary);
+}
+
+
+/* 未绑定数据集的组件：红色虚线框 + 右上角红点 */
+.designer__item.is-unresolved {
+  outline: 2px dashed #f56c6c;
+  outline-offset: 0;
+}
+
+.designer__unresolved-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #f56c6c;
+  box-shadow: 0 0 0 1px rgba(245, 108, 108, 0.4);
+}
+
+.designer__unresolved {
+  margin: 0 16px 8px;
+}
+
+.designer__unresolved-extra {
+  font-size: 12px;
 }

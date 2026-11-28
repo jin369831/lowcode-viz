@@ -3,6 +3,9 @@
 -- 与 schema-mysql.sql 保持结构一致，仅去掉 MySQL 专属语法
 -- ============================================================
 
+DROP TABLE IF EXISTS viz_template_favorite;
+DROP TABLE IF EXISTS viz_template;
+DROP TABLE IF EXISTS viz_template_category;
 DROP TABLE IF EXISTS sys_login_log;
 DROP TABLE IF EXISTS sys_oper_log;
 DROP TABLE IF EXISTS sys_dict_data;
@@ -320,4 +323,55 @@ CREATE TABLE sys_config
     update_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_config_key UNIQUE (config_key)
 );
+
+-- P1 模板市场：分类、模板、收藏
+CREATE TABLE viz_template_category
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(64) NOT NULL,
+    sort        INT         NOT NULL DEFAULT 0,
+    status      TINYINT     NOT NULL DEFAULT 1,
+    deleted     TINYINT     NOT NULL DEFAULT 0,
+    create_by   VARCHAR(64) DEFAULT NULL,
+    create_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by   VARCHAR(64) DEFAULT NULL,
+    update_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_template_category_name UNIQUE (name)
+);
+
+CREATE TABLE viz_template
+(
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name           VARCHAR(128) NOT NULL,
+    type           VARCHAR(16)  NOT NULL,
+    category_id    BIGINT       DEFAULT NULL,
+    description    VARCHAR(500) DEFAULT NULL,
+    tags           VARCHAR(200) DEFAULT NULL,
+    snapshot_json  TEXT,
+    datasets_json  TEXT,
+    source_page_id BIGINT       DEFAULT NULL,
+    builtin        TINYINT      NOT NULL DEFAULT 0,
+    status         TINYINT      NOT NULL DEFAULT 1,
+    use_count      INT          NOT NULL DEFAULT 0,
+    deleted        TINYINT      NOT NULL DEFAULT 0,
+    create_by      VARCHAR(64)  DEFAULT NULL,
+    create_time    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by      VARCHAR(64)  DEFAULT NULL,
+    update_time    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_template_category ON viz_template (category_id);
+CREATE INDEX idx_template_type_status ON viz_template (type, status);
+CREATE INDEX idx_template_name ON viz_template (name);
+
+CREATE TABLE viz_template_favorite
+(
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    template_id BIGINT    NOT NULL,
+    user_id     BIGINT    NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_template_user UNIQUE (template_id, user_id)
+);
+
+CREATE INDEX idx_template_favorite_user ON viz_template_favorite (user_id);
 

@@ -93,13 +93,16 @@ public class ComponentValidator {
     /**
      * 图表类组件的数据绑定校验：未绑定（data 为空）时允许保存半成品；
      * 一旦提供 data，则 datasetId、dimensionField、metrics 必须齐全。
+     * <p>例外：{@code datasetId} 为空视为「待重新绑定」（模板实例化后目标环境没有同名数据集），
+     * 允许保存，由前端提示用户重新选择数据集。</p>
      */
     private void validateDataBinding(JsonNode data, String prefix) {
         if (data == null || data.isNull() || !data.isObject() || data.isEmpty()) {
             return;
         }
         if (data.path("datasetId").asLong(0L) <= 0L) {
-            throw new BusinessException(prefix + "数据绑定缺少数据集");
+            // 待重新绑定：保留用户已配置的维度/指标，不阻断保存
+            return;
         }
         if (!StringUtils.hasText(data.path("dimensionField").asText(""))) {
             throw new BusinessException(prefix + "数据绑定缺少维度字段");

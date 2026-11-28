@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lowcode.viz.common.BusinessException;
 import com.lowcode.viz.common.PageResult;
@@ -17,6 +16,10 @@ import com.lowcode.viz.module.page.entity.VizComponent;
 import com.lowcode.viz.module.page.entity.VizPage;
 import com.lowcode.viz.module.page.mapper.VizComponentMapper;
 import com.lowcode.viz.module.page.mapper.VizPageMapper;
+import com.lowcode.viz.module.page.snapshot.ComponentData;
+import com.lowcode.viz.module.page.snapshot.PageMeta;
+import com.lowcode.viz.module.page.snapshot.PageSnapshot;
+import com.lowcode.viz.module.page.snapshot.SnapshotCodec;
 import com.lowcode.viz.module.page.vo.PageComponentVO;
 import com.lowcode.viz.module.page.vo.PageDetailVO;
 import com.lowcode.viz.module.page.vo.PageOptionVO;
@@ -56,6 +59,8 @@ public class PageService {
 
     private final ComponentValidator componentValidator;
 
+    private final SnapshotCodec snapshotCodec;
+
     /** 分页查询：keyword 匹配名称，status 精确匹配 */
     public PageResult<PageVO> page(long pageNum, long pageSize, String keyword, Integer status) {
         long current = Math.max(pageNum, 1L);
@@ -84,28 +89,21 @@ public class PageService {
     }
 
     /**
-     * 生成发布快照：page 节点来自数据库当前页面信息，components 来自数据库当前组件。
-     * <p>结构：{@code {page:{id,name,description,canvas}, components:[{uid,compType,...}]}}。</p>
+     * 生成发布快照：结构由 {@link SnapshotCodec} 统一读写。
+     * <p>结构：{@code {schemaVersion, page:{id,name,description,canvas}, components:[...]}}；
+     * page.id 属于历史对外结构，由本方法补充，Codec 本身不感知业务字段。</p>
      */
     public ObjectNode buildSnapshot(Long pageId) {
         VizPage page = requirePage(pageId);
 
-        ObjectNode root = objectMapper.createObjectNode();
-        ObjectNode pageNode = root.putObject("page");
+        PageMeta meta = new PageMeta(page.getName(), page.getDescription(), readJson(page.getCanvasJson()));
+        List<ComponentData> components = listComponents(pageId).stream()
+                .map(this::toComponentData)
+                .toList();
+        ObjectNode root = snapshotCodec.write(new PageSnapshot(SnapshotCodec.LATEST_SCHEMA_VERSION, meta, components));
+        // 兼容历史快照结构：查看端会读取 page.id；Codec 内部不出现 pageId，故在编排层补充
+        ObjectNode pageNode = (ObjectNode) root.get("page");
         pageNode.put("id", page.getId());
-        pageNode.put("name", page.getName());
-        pageNode.put("description", page.getDescription());
-        JsonNode canvas = readJson(page.getCanvasJson());
-        if (canvas == null) {
-            pageNode.putNull("canvas");
-        } else {
-            pageNode.set("canvas", canvas);
-        }
-
-        ArrayNode componentsNode = root.putArray("components");
-        for (VizComponent component : listComponents(pageId)) {
-            componentsNode.add(objectMapper.valueToTree(toComponentVO(component)));
-        }
         return root;
     }
 
@@ -121,6 +119,8 @@ public class PageService {
             throw new BusinessException("发布快照数据无效");
         }
 
+        // 解析交给统一 Codec（含 schemaVersion 校验），写入仍按原字段语义逐项覆盖
+        PageSnapshot parsed = snapshotCodec.read(snapshot);
         VizPage update = new VizPage();
         update.setId(pageId);
         if (pageNode.hasNonNull("name")) {
@@ -135,13 +135,8 @@ public class PageService {
         pageMapper.updateById(update);
 
         List<PageComponentRequest> components = new ArrayList<>();
-        JsonNode componentsNode = snapshot.get("components");
-        if (componentsNode != null && componentsNode.isArray()) {
-            int index = 0;
-            for (JsonNode node : componentsNode) {
-                components.add(toComponentRequest(node, index));
-                index++;
-            }
+        for (ComponentData component : parsed.components()) {
+            components.add(toComponentRequest(component));
         }
         replaceComponents(pageId, components, pageNode.get("canvas"));
         log.info("按发布快照恢复页面: pageId={}, componentCount={}", pageId, components.size());
@@ -319,20 +314,34 @@ public class PageService {
     }
 
     /** 快照中的组件节点 -> 组件保存请求（用于版本恢复） */
-    private PageComponentRequest toComponentRequest(JsonNode node, int index) {
+    private PageComponentRequest toComponentRequest(ComponentData component) {
         PageComponentRequest request = new PageComponentRequest();
-        request.setUid(node.path("uid").asText());
-        request.setCompType(node.path("compType").asText());
-        request.setName(node.hasNonNull("name") ? node.get("name").asText() : null);
-        request.setX(node.path("x").asInt(0));
-        request.setY(node.path("y").asInt(0));
-        request.setW(node.path("w").asInt(0));
-        request.setH(node.path("h").asInt(0));
-        request.setZIndex(node.hasNonNull("zIndex") ? node.get("zIndex").asInt() : index);
-        request.setProps(node.get("props"));
-        request.setData(node.get("data"));
-        request.setSortNo(node.hasNonNull("sortNo") ? node.get("sortNo").asInt() : index);
+        request.setUid(component.uid());
+        request.setCompType(component.compType());
+        request.setName(component.name());
+        request.setX(component.x());
+        request.setY(component.y());
+        request.setW(component.w());
+        request.setH(component.h());
+        request.setZIndex(component.zIndex());
+        request.setProps(component.props());
+        request.setData(component.data());
         return request;
+    }
+
+    /** 数据库组件 -> 快照组件结构 */
+    private ComponentData toComponentData(VizComponent entity) {
+        return new ComponentData(
+                entity.getUid(),
+                entity.getCompType(),
+                entity.getName(),
+                entity.getX() == null ? 0 : entity.getX(),
+                entity.getY() == null ? 0 : entity.getY(),
+                entity.getW() == null ? 0 : entity.getW(),
+                entity.getH() == null ? 0 : entity.getH(),
+                entity.getZIndex() == null ? 0 : entity.getZIndex(),
+                readJson(entity.getPropsJson()),
+                readJson(entity.getDataJson()));
     }
 
     private PageVO toPageVO(VizPage page, int componentCount) {

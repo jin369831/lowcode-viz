@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "page": {
+    "name": "销售大屏",
+    "description": "按区域汇总的销售概览",
+    "canvas": { "width": 1920, "height": 1080, "background": "#0b1a33" }
+  },
+  "components": [
+    {
+      "uid": "c-1",
+      "compType": "BAR",
+      "name": "区域销售额",
+      "x": 60,
+      "y": 60,
+      "w": 560,
+      "h": 320,
+      "zIndex": 1,
+      "props": { "title": "销售额", "showLegend": true },
+      "data": {
+        "datasetId": 12,
+        "dimensionField": "REGION",
+        "metrics": [ { "field": "AMOUNT", "label": "金额", "agg": "SUM" } ],
+        "limit": 100
+      }
+    },
+    {
+      "uid": "c-2",
+      "compType": "TEXT",
+      "name": "标题",
+      "x": 60,
+      "y": 400,
+      "w": 560,
+      "h": 80,
+      "zIndex": 2,
+      "props": { "content": "2026 年度销售看板" },
+      "data": null
+    }
+  ]
+}

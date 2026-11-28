@@ -700,3 +700,135 @@ export interface MenuNodeVO {
 export interface RoleMenusPayload {
   menuIds: number[]
 }
+
+/* ============================ P1 模板市场 ============================ */
+
+/** 模板类型：PAGE 整页模板 / COMPONENT 组件模板 */
+export type TemplateType = 'PAGE' | 'COMPONENT'
+
+/** 模板分类 */
+export interface TemplateCategoryVO {
+  id: number
+  name: string
+  sort: number
+  status: number
+  templateCount?: number
+  createTime?: string
+  updateTime?: string
+}
+
+/** 模板分类新建 / 修改请求体 */
+export interface TemplateCategoryPayload {
+  name: string
+  sort?: number
+  status?: number
+}
+
+/** 模板快照中的页面元信息 */
+export interface TemplateSnapshotPage {
+  name: string
+  description?: string | null
+  canvas: CanvasConfig
+}
+
+/** 模板快照（与页面快照结构一致，但组件不含 id，保留原 uid） */
+export interface TemplateSnapshot {
+  schemaVersion: number
+  page: TemplateSnapshotPage
+  components: PageComponent[]
+}
+
+/** 模板引用的数据集 */
+export interface TemplateDatasetRef {
+  datasetId: number
+  datasetName: string
+  datasourceType: string
+  datasourceName: string
+}
+
+/** 模板列表 / 详情项 */
+export interface TemplateVO {
+  id: number
+  name: string
+  type: TemplateType | string
+  categoryId: number | null
+  categoryName: string | null
+  description: string | null
+  /** 英文逗号分隔，最多 5 个 */
+  tags: string | null
+  /** 列表接口不返回快照（体积大），仅详情接口返回 */
+  snapshot?: TemplateSnapshot
+  datasets: TemplateDatasetRef[]
+  sourcePageId: number | null
+  builtin: number | boolean
+  status: number
+  useCount: number
+  favorite: boolean
+  favoriteCount?: number
+  createTime?: string
+  updateTime?: string
+}
+
+/** 模板列表查询参数 */
+export interface TemplateQuery extends PageQuery {
+  keyword?: string
+  categoryId?: number | null
+  type?: string
+  favorite?: boolean
+  status?: number
+}
+
+/** 直接创建模板（POST /api/templates） */
+export interface TemplateCreatePayload {
+  name: string
+  type: TemplateType
+  categoryId: number | null
+  description: string | null
+  tags: string | null
+  snapshot: TemplateSnapshot
+}
+
+/** 从页面 / 组件创建模板（POST /api/templates/from-page/{pageId}） */
+export interface TemplateFromPagePayload {
+  name: string
+  type: TemplateType
+  categoryId: number | null
+  description: string | null
+  tags: string | null
+  /** 组件模板必填：来源页面中的组件 uid */
+  componentUid?: string
+}
+
+/** 模板元信息修改（PUT /api/templates/{id}） */
+export interface TemplateMetaPayload {
+  name?: string
+  categoryId?: number | null
+  description?: string | null
+  tags?: string | null
+  status?: number
+}
+
+/** 使用模板创建页面请求体 */
+export interface TemplateInstantiatePayload {
+  name?: string
+}
+
+/** 实例化时未匹配到数据集的组件 */
+export interface UnresolvedBinding {
+  uid: string
+  compType: string
+  datasetName: string
+  reason: string
+}
+
+/** 使用模板创建页面的结果 */
+export interface TemplateInstantiateResult {
+  pageId: number
+  unresolvedBindings: UnresolvedBinding[]
+}
+
+/** 收藏 / 取消收藏结果 */
+export interface TemplateFavoriteResult {
+  favorite: boolean
+  favorites: number
+}

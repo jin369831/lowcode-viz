@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Back,
   Check,
+  Collection,
   RefreshLeft,
   RefreshRight,
   Setting,
@@ -14,12 +15,21 @@ import DesignerCanvas from '@/components/designer/DesignerCanvas.vue'
 import DesignerLibrary from '@/components/designer/DesignerLibrary.vue'
 import DesignerPropertyPanel from '@/components/designer/DesignerPropertyPanel.vue'
 import DesignerSettingsDialog from '@/components/designer/DesignerSettingsDialog.vue'
+import TemplateSaveDialog from '@/components/template/TemplateSaveDialog.vue'
 import { createPage, getPage, isPageVersionConflict, updatePage } from '@/api/page'
 import { useCanvasPointer } from '@/composables/useCanvasPointer'
 import { useDesignerDataset } from '@/composables/useDesignerDataset'
 import { useDesignerHistory } from '@/composables/useDesignerHistory'
 import { useUserStore } from '@/stores/user'
 import { hasPerm } from '@/utils/permissions'
+import {
+  clearUnresolvedBindings,
+  readUnresolvedBindings,
+  remainingBindings,
+  pendingRebindBindings,
+  saveUnresolvedBindings,
+  unresolvedBannerText,
+} from '@/utils/template'
 import {
   DEFAULT_CANVAS,
   MAX_HISTORY,
@@ -35,6 +45,7 @@ import type {
   ComponentType,
   PageComponent,
   PagePayload,
+  UnresolvedBinding,
 } from '@/types/api'
 
 /**
@@ -91,6 +102,95 @@ const canSave = computed(() =>
     : hasPerm(userStore.permissions, 'page:edit'),
 )
 const canPreview = computed(() => hasPerm(userStore.permissions, 'page:list'))
+/** 存为模板：需要 template:add，且页面已保存（模板从服务端页面内容生成） */
+const canUseTemplate = computed(() => hasPerm(userStore.permissions, 'template:add'))
+
+/* --------------------------- 模板与未绑定提示 --------------------------- */
+
+const templateVisible = ref(false)
+/** 组件模板的来源 uid；null 表示整页模板 */
+const templateComponentUid = ref<string | null>(null)
+/** 从模板实例化后写入 sessionStorage 的未绑定组件 */
+const unresolvedBindings = ref<UnresolvedBinding[]>([])
+
+/** 仍然缺失数据集的组件（重新绑定或删除组件后自动消失） */
+const unresolved = computed(() => remainingBindings(unresolvedBindings.value, components.value))
+const unresolvedUids = computed(() => unresolved.value.map((item) => item.uid))
+const unresolvedText = computed(() => unresolvedBannerText(unresolved.value))
+const templateComponentName = computed(() => {
+  const uid = templateComponentUid.value
+  if (!uid) {
+    return null
+  }
+  return components.value.find((item) => item.uid === uid)?.name ?? null
+})
+
+/** 读取当前页面模板实例化时留下的未绑定信息 */
+function loadUnresolvedBindings(pageId: number): void {
+  unresolvedBindings.value = readUnresolvedBindings(pageId)
+}
+
+/**
+ * 未绑定信息持久化：随重新绑定 / 删除组件实时收缩，全部解决后清除。
+ * 只监听 uid 序列（而不是整个数组），避免每次组件变化都触发一次写入，
+ * 也避免「清空后再写空数组」造成的自触发循环。
+ */
+watch(
+  () => unresolvedUids.value.join(','),
+  () => {
+    const pageId = currentId.value
+    if (pageId === null) {
+      return
+    }
+    if (unresolved.value.length === 0) {
+      if (unresolvedBindings.value.length === 0) {
+        return
+      }
+      clearUnresolvedBindings(pageId)
+      unresolvedBindings.value = []
+      return
+    }
+    saveUnresolvedBindings(pageId, unresolved.value)
+  },
+)
+
+/** 打开存为模板弹窗（整页） */
+function openPageTemplate(): void {
+  if (!canUseTemplate.value) {
+    return
+  }
+  if (currentId.value === null) {
+    ElMessage.warning('请先保存页面，再存为模板')
+    return
+  }
+  templateComponentUid.value = null
+  templateVisible.value = true
+}
+
+/** 打开存为组件模板弹窗 */
+function openComponentTemplate(): void {
+  if (!canUseTemplate.value) {
+    return
+  }
+  if (!selected.value) {
+    ElMessage.warning('请先选中要保存的组件')
+    return
+  }
+  if (currentId.value === null) {
+    ElMessage.warning('请先保存页面，再存为组件模板')
+    return
+  }
+  templateComponentUid.value = selected.value.uid
+  templateVisible.value = true
+}
+
+/** 用户手动关闭未绑定提示：清空提示与存储（组件绑定状态不变） */
+function dismissUnresolved(): void {
+  unresolvedBindings.value = []
+  if (currentId.value !== null) {
+    clearUnresolvedBindings(currentId.value)
+  }
+}
 
 /* ------------------------------ 历史记录 ------------------------------ */
 
@@ -413,6 +513,16 @@ async function loadPage(id: number): Promise<void> {
     selectedUid.value = null
     resetHistory()
     markClean()
+    // 模板实例化留下的未绑定提示（无则空数组）
+    loadUnresolvedBindings(detail.id)
+    // 兜底：若提示已丢失（换浏览器/清缓存），仍按「data 存在但没有 datasetId」推断待重绑组件
+    if (unresolvedBindings.value.length === 0) {
+      const pending = pendingRebindBindings(components.value)
+      if (pending.length > 0) {
+        unresolvedBindings.value = pending
+        saveUnresolvedBindings(detail.id, pending)
+      }
+    }
     void dataset.loadOptions()
     void dataset.ensureForComponents(components.value)
   } finally {
@@ -568,6 +678,7 @@ onMounted(() => {
     void loadPage(id)
   } else {
     void dataset.loadOptions()
+    unresolvedBindings.value = []
     resetHistory()
     markClean()
   }
@@ -615,12 +726,31 @@ onBeforeRouteLeave(async () => {
         <span class="designer__scale">缩放 {{ Math.round(scale * 100) }}%</span>
         <el-button :icon="RefreshLeft" :disabled="!canUndo" @click="undo">撤销</el-button>
         <el-button :icon="RefreshRight" :disabled="!canRedo" @click="redo">重做</el-button>
+        <el-button v-if="canUseTemplate" :icon="Collection" @click="openPageTemplate">
+          存为模板
+        </el-button>
         <el-button :icon="View" :disabled="!canPreview" @click="goPreview">预览</el-button>
         <el-button type="primary" :icon="Check" :loading="saving" :disabled="!canSave" @click="handleSave">
           保存
         </el-button>
       </div>
     </header>
+
+    <!-- 从模板创建页面后，未匹配到数据集的组件提示（重新绑定后自动消失） -->
+    <el-alert
+      v-if="unresolved.length > 0"
+      class="designer__unresolved"
+      type="warning"
+      show-icon
+      :title="unresolvedText"
+      @close="dismissUnresolved"
+    >
+      <template #default>
+        <span class="designer__unresolved-extra">
+          红点标记的组件需要重新选择数据集；选择后将自动更新绑定并移除提示。
+        </span>
+      </template>
+    </el-alert>
 
     <div class="designer__body">
       <DesignerLibrary @pick="addComponent" @dragstart="onLibraryDragStart" />
@@ -634,6 +764,7 @@ onBeforeRouteLeave(async () => {
         :item-style="itemStyle"
         :rows-for="dataset.rowsFor"
         :columns-for="dataset.columnsFor"
+        :unresolved-uids="unresolvedUids"
         @ready="attach"
         @select-none="clearSelection"
         @select="selectComponent"
@@ -651,10 +782,12 @@ onBeforeRouteLeave(async () => {
         :ensure-dataset="dataset.ensure"
         :refresh-dataset="dataset.refresh"
         :commit="commit"
+        :can-save-template="canUseTemplate"
         @front="bringToFront"
         @back="sendToBack"
         @duplicate="duplicateSelected"
         @remove="removeSelected"
+        @save-template="openComponentTemplate"
       />
     </div>
 
@@ -665,6 +798,15 @@ onBeforeRouteLeave(async () => {
       :status="status"
       :canvas="canvas"
       @apply="applySettings"
+    />
+
+    <!-- 存为模板（整页 / 选中组件） -->
+    <TemplateSaveDialog
+      v-model="templateVisible"
+      :page-id="currentId"
+      :page-name="name"
+      :component-uid="templateComponentUid"
+      :component-name="templateComponentName"
     />
   </div>
 </template>

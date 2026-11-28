@@ -18,6 +18,8 @@ const props = defineProps<{
   itemStyle: (item: PageComponent) => Record<string, string>
   rowsFor: (item: PageComponent) => Record<string, unknown>[] | undefined
   columnsFor: (item: PageComponent) => DatasetPreviewColumn[]
+  /** 模板实例化后未匹配数据集、需要重新绑定的组件 uid */
+  unresolvedUids?: readonly string[]
 }>()
 
 const emit = defineEmits<{
@@ -52,7 +54,10 @@ onMounted(() => {
           v-for="item in props.components"
           :key="item.uid"
           class="designer__item"
-          :class="{ 'is-selected': item.uid === props.selectedUid }"
+          :class="{
+            'is-selected': item.uid === props.selectedUid,
+            'is-unresolved': props.unresolvedUids?.includes(item.uid),
+          }"
           :style="props.itemStyle(item)"
           @pointerdown="emit('moveStart', $event, item)"
         >
@@ -60,6 +65,12 @@ onMounted(() => {
             :component="item"
             :rows="props.rowsFor(item)"
             :columns="props.columnsFor(item)"
+          />
+          <!-- 未绑定数据集：右上角红点提醒 -->
+          <span
+            v-if="props.unresolvedUids?.includes(item.uid)"
+            class="designer__unresolved-dot"
+            title="该组件未匹配到数据集，请重新绑定"
           />
           <template v-if="item.uid === props.selectedUid">
             <span

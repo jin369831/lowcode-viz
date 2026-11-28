@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  ArrowDown,
   Delete,
   EditPen,
   Monitor,
@@ -98,6 +99,15 @@ function handleSizeChange(): void {
 function goCreate(): void {
   // id 为 new 表示新建页面
   void router.push('/designer/new')
+}
+
+/** 新建页面下拉：空白页面 / 从模板新建（模板市场 pick 模式） */
+function handleCreateCommand(command: string | number | object): void {
+  if (command === 'template') {
+    void router.push({ path: '/template', query: { pick: '1' } })
+    return
+  }
+  goCreate()
 }
 
 function goDesigner(raw: unknown): void {
@@ -267,9 +277,19 @@ onMounted(() => {
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </el-form-item>
         <el-form-item v-if="canAdd" class="page__toolbar">
-          <el-button type="primary" :icon="Plus" @click="goCreate">
-            新建页面
-          </el-button>
+          <!-- 新建页面：空白页面或从模板市场选择模板创建 -->
+          <el-dropdown trigger="click" @command="handleCreateCommand">
+            <el-button type="primary" :icon="Plus">
+              新建页面
+              <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="blank">空白页面</el-dropdown-item>
+                <el-dropdown-item command="template">从模板新建</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </el-form-item>
       </el-form>
     </el-card>

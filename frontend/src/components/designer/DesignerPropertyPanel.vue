@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Bottom, CopyDocument, Delete, Refresh, Top } from '@element-plus/icons-vue'
+import { Bottom, Collection, CopyDocument, Delete, Refresh, Top } from '@element-plus/icons-vue'
 import { useComponentEditor } from '@/composables/useComponentEditor'
 import {
   MAX_PREVIEW_ROWS,
@@ -36,6 +36,8 @@ const props = defineProps<{
   ensureDataset: (datasetId: number) => Promise<void>
   refreshDataset: (datasetId: number) => Promise<void>
   commit: () => void
+  /** 是否可把当前组件存为组件模板（template:add 且页面已保存） */
+  canSaveTemplate?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -43,6 +45,7 @@ const emit = defineEmits<{
   back: []
   duplicate: []
   remove: []
+  saveTemplate: []
 }>()
 
 const activeTab = ref<'style' | 'data'>('style')
@@ -108,6 +111,16 @@ const typeLabel = computed(() =>
           />
           <el-button size="small" :icon="Delete" title="删除组件" @click="emit('remove')" />
         </el-button-group>
+        <!-- 把当前组件（含数据绑定）保存为可复用组件模板 -->
+        <el-button
+          v-if="props.canSaveTemplate"
+          size="small"
+          :icon="Collection"
+          class="designer__props-template"
+          @click="emit('saveTemplate')"
+        >
+          存为组件模板
+        </el-button>
       </div>
 
       <el-form label-position="top" size="small" class="designer__form">
@@ -406,11 +419,11 @@ const typeLabel = computed(() =>
           </el-form>
         </el-tab-pane>
 
-        <el-tab-pane v-if="props.selected.data" label="数据" name="data">
+        <el-tab-pane v-if="props.selected" label="数据" name="data">
           <el-form label-position="top" size="small" class="designer__form">
             <el-form-item label="数据集">
               <el-select
-                :model-value="props.selected.data.datasetId ?? ''"
+                :model-value="props.selected.data?.datasetId ?? ''"
                 placeholder="请选择数据集"
                 clearable
                 filterable
@@ -425,7 +438,7 @@ const typeLabel = computed(() =>
               </el-select>
             </el-form-item>
 
-            <template v-if="props.selected.data.datasetId">
+            <template v-if="props.selected.data?.datasetId">
               <el-form-item label="维度字段">
                 <el-select
                   :model-value="props.selected.data.dimensionField"

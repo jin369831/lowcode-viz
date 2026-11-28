@@ -101,7 +101,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'template',
         name: 'template',
-        component: () => import('@/views/PlaceholderView.vue'),
+        component: () => import('@/views/TemplateMarketView.vue'),
         meta: { title: '模板市场', permission: 'template:list' },
       },
       {

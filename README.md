@@ -6,9 +6,10 @@
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
 
-> 当前进度：**P0 八模块全部交付 + 架构加固**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
+> 当前进度：**P0 八模块 + 架构加固 + P1 模板市场**——①认证与权限 ②数据源 ③数据集 ④可视化设计器 ⑤页面发布与分享 ⑥查看端 ⑦系统管理 ⑧基础设施（统一返回/异常、Knife4j、逻辑删除与审计、Docker Compose + Nginx 部署配置）。
 > 架构加固：数据源方言 SPI、组件类型校验、页面保存乐观锁、认证快照缓存、设计器拆分与渲染器注册表，详见 `docs/架构说明.md`。
-> 后续按 `docs/需求与功能规划.md` 推进 P1 亮点：模板市场与复用 → 导出 PNG/Excel 与访问统计 → 并发与安全测试。
+> P1 模板市场：模板分类、整页/单组件模板、收藏、实例化与数据集自动重绑/未绑定提示，详见 `docs/接口约定-P1模板市场.md`。
+> 后续按 `docs/需求与功能规划.md` 推进 P1 剩余亮点：导出 PNG/Excel 与访问统计 → 并发与安全测试。
 
 ---
 
@@ -47,6 +48,7 @@
 │       │   │   ├── dataset/       数据集（SQL 校验、预览、字段/参数）
 │       │   │   ├── page/          可视化页面与组件（整页保存、发布快照、版本回滚）
 │       │   │   ├── share/         分享链接与公开查看端（token、密码票据、取数授权）
+│       │   │   ├── template/      模板市场（分类、模板、收藏、实例化与数据集重绑）
 │       │   │   ├── system/        用户、角色、菜单（RBAC）+ 登录/操作日志、字典、参数配置、角色授权
 │       │   │   └── health/        健康检查
 │       │   └── datasource/        数据源管理与连接测试（dialect/ 为数据源方言 SPI）
@@ -55,16 +57,16 @@
 ├── frontend/                      Vue 3 前端
 │   ├── Dockerfile                 Nginx 运行镜像（使用已构建 dist）
 │   ├── src/
-│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / log / dict / config / menu 接口
-│   │   ├── components/            designer/（画布、组件库、属性面板、渲染器注册表 renderers/）、PageRenderer、share/、system/
+│   │   ├── api/                   auth / user / role / datasource / dataset / page / share / view / template / log / dict / config / menu 接口
+│   │   ├── components/            designer/（画布、组件库、属性面板、渲染器注册表 renderers/）、PageRenderer、share/、system/、template/
 │   │   ├── composables/           useDesignerHistory / useCanvasPointer / useDesignerDataset / useComponentEditor / useDatasetPreview
 │   │   ├── config/                菜单配置
 │   │   ├── layouts/               主布局（侧边菜单按权限过滤）
 │   │   ├── router/                路由 + 登录/权限守卫
 │   │   ├── stores/                Pinia（用户、权限码）
 │   │   ├── types/                 接口类型定义
-│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / view / system / format
-│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、用户、角色、日志管理、字典管理、参数配置、公开查看页、大屏、占位页、404
+│   │   ├── utils/                 request / http / auth / permissions / dataset / designer / template / view / system / format
+│   │   └── views/                 登录、工作台、数据源、数据集、页面列表、可视化设计器、页面预览、模板市场、用户、角色、日志管理、字典管理、参数配置、公开查看页、大屏、占位页、404
 │   └── vite.config.ts             /api 代理到 8080
 └── .tools/                        本地工具链（已 gitignore）
 ```
@@ -93,7 +95,7 @@ $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
 $mvn = "D:\Low cdvp\.tools\apache-maven-3.9.9\bin\mvn.cmd"
 
 cd backend
-& $mvn test                                    # H2 内存库，157 个用例
+& $mvn test                                    # H2 内存库，182 个用例
 & $mvn spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.useTestClasspath=true
 ```
 
@@ -146,14 +148,14 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 
 ## 已验证命令
 
-最近一次验证（2026-11-23）全部通过：
+最近一次验证（2026-11-28）全部通过：
 
 | 命令 | 说明 | 结果 |
 |---|---|---|
-| `mvn test` | 后端单元/集成测试（H2） | 157 个用例，0 失败 |
+| `mvn test` | 后端单元/集成测试（H2） | 182 个用例，0 失败 |
 | `mvn -DskipTests package` | 打包 | BUILD SUCCESS |
 | `pnpm build` | `vue-tsc --noEmit` 类型检查 + 生产构建 | exit 0 |
-| `pnpm test` | 前端单元测试（Vitest） | 10 个文件 / 208 个用例通过 |
+| `pnpm test` | 前端单元测试（Vitest） | 11 个文件 / 239 个用例通过 |
 | `node deploy/verify-deploy.mjs` | 部署配置静态校验 | 8/8 项通过（本机无 Docker，`docker compose config` 自动跳过） |
 
 浏览器端到端验证（H2 演示模式）：
@@ -168,6 +170,7 @@ $pnpm = "C:\Users\17743\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 8. 发布与分享：页面「发布」填写备注 → 生成 v1 快照；「分享」新建公开链接与密码链接 → 复制链接；退出登录（清空 localStorage）后访问 `/view/{公开token}` 正常渲染图表与指标卡，访问密码链接先显示密码卡片，错误密码提示「访问密码错误」，正确密码后渲染，F5 仍可见（sessionStorage 票据）；`/screen/{pageId}` 未登录被重定向登录页，登录后全屏、Esc 退出。
 9. 系统管理：错误密码登录后 `/system/log` 的登录日志同时出现「失败 / 用户名或密码错误」与「成功」两条；新建字典类型 `biz_order_status` 并添加两条字典数据（标签按 tagType 着色）；新建参数 `demo.feature.enabled`；角色页「分配权限」打开菜单树（DESIGNER 回显 18 项、父节点半选）保存提示「权限分配成功」，对 ADMIN 保存返回「内置管理员角色拥有全部权限」；操作日志记录上述新增/授权（含失败状态与耗时），详情弹窗展示请求参数与返回；新增用户的请求参数中密码显示为 `******`。
 10. 生产包冒烟：`pnpm build` 后用静态服务器托管 `frontend/dist` 并把 `/api` 反代到 8080（等价 Nginx 行为）→ 登录成功、深层路由 `/system/dict` 直接刷新不 404（SPA 回落）、字典数据正常加载。
+11. 模板市场：设计器「存为模板」「存为组件模板」→ `/template` 出现 5 张卡片（整页/组件模板角标、使用次数）→ 详情抽屉显示大预览与引用数据集 → 「使用此模板」一键创建页面并跳转设计器 → 收藏星标后「仅看收藏」只剩 1 条 → 分类管理弹窗显示各分类模板数与删除禁用 → 删除被引用数据集后再次实例化，提示「有 1 个组件未匹配到数据集（Sales Data），请重新绑定」、组件红虚线，选择新数据集后提示消失、图表渲染（聚合结果 360），保存并刷新后绑定保留。
 
 ---
 
@@ -248,6 +251,15 @@ docker compose --env-file deploy/.env up -d --build
 | GET | `/api/view/{token}` | 公开 | 查看分享页快照（密码模式需 `X-View-Ticket`） |
 | POST | `/api/view/{token}/verify` | 公开 | 校验访问密码，返回 30 分钟票据 |
 | POST | `/api/view/{token}/datasets/{id}/preview` | 公开 | 查看端取数（仅限快照引用过的数据集） |
+| GET/POST | `/api/templates/categories` | 登录 / `template:category:manage` | 模板分类列表（含 `templateCount`）/ 新建 |
+| PUT/DELETE | `/api/templates/categories/{id}` | `template:category:manage` | 修改 / 删除（分类下有模板时 400） |
+| GET | `/api/templates` | `template:list` | 模板分页（关键词、分类、类型、仅看收藏、仅看我的） |
+| GET | `/api/templates/{id}` | `template:list` | 模板详情（快照 + 引用数据集 + 是否收藏） |
+| POST | `/api/templates` | `template:add` | 直接创建模板（提交快照） |
+| POST | `/api/templates/from-page/{pageId}` | `template:add` | 从页面保存整页模板，带 `componentUid` 时保存单组件模板 |
+| PUT/DELETE | `/api/templates/{id}` | `template:edit/remove` | 修改元信息 / 逻辑删除（内置模板仅 ADMIN） |
+| POST/DELETE | `/api/templates/{id}/favorite` | 登录 | 收藏 / 取消收藏（幂等） |
+| POST | `/api/templates/{id}/instantiate` | `page:add` | 实例化模板为草稿页面，返回未匹配的数据集绑定 |
 
 完整字段与权限码见 `docs/接口约定-P0一期.md` ~ `docs/接口约定-P0五期.md`。
 
@@ -262,11 +274,10 @@ docker compose --env-file deploy/.env up -d --build
 
 ## 后续计划
 
-P0 八模块已全部交付（认证与权限、数据源、数据集、可视化设计器、页面发布与分享、查看端、系统管理、基础设施）。后续按 `docs/需求与功能规划.md` 推进 P1 亮点：
+P0 八模块与 P1 模板市场已交付（认证与权限、数据源、数据集、可视化设计器、页面发布与分享、查看端、系统管理、基础设施、模板市场）。后续按 `docs/需求与功能规划.md` 推进：
 
-1. 模板市场与页面模板复用
-2. 导出（PNG / Excel）、访问统计
-3. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
+1. 导出（PNG / Excel）、访问统计
+2. 部署与测试（Docker Compose、JMeter 并发、安全用例、论文素材整理）
 
 ## 协作约定
 

@@ -113,6 +113,17 @@ class ComponentValidatorTest {
                 chart("c1", "BAR", 0, 0, 100, 100, Map.of())), canvas)).doesNotThrowAnyException();
     }
 
+    @Test
+    @DisplayName("datasetId 为空视为待重新绑定（模板实例化后），允许保存并保留已配置指标")
+    void missingDatasetId_allowedAsPendingRebind() {
+        Map<String, Object> data = Map.of(
+                "datasetId", com.fasterxml.jackson.databind.node.NullNode.getInstance(),
+                "dimensionField", "region",
+                "metrics", List.of(Map.of("field", "amount", "label", "金额", "agg", "SUM")));
+        assertThatCode(() -> validator.validateComponents(List.of(
+                chart("c1", "BAR", 0, 0, 100, 100, data)), canvas)).doesNotThrowAnyException();
+    }
+
     private ObjectNode canvas(int width, int height) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("width", width);

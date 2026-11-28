@@ -122,8 +122,12 @@ export function useComponentEditor(deps: ComponentEditorDeps): ComponentEditorCo
 
   function setDatasetId(value: number | '' | undefined | null): void {
     const item = deps.selected()
-    if (!item || !item.data) {
+    if (!item) {
       return
+    }
+    // 模板实例化后未匹配到数据集的组件没有 data，选中数据集时补一个空绑定再写入
+    if (!item.data) {
+      item.data = { datasetId: null, dimensionField: '', metrics: [], limit: 50 }
     }
     item.data.datasetId = typeof value === 'number' && value > 0 ? value : null
     item.data.dimensionField = ''

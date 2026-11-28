@@ -8,6 +8,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -64,6 +67,30 @@ public class GlobalExceptionHandler {
         log.warn("认证失败: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Result.fail(ResultCode.UNAUTHORIZED, ResultCode.MSG_UNAUTHORIZED));
+    }
+
+    /** 请求体 JSON 解析失败（类型不匹配、格式错误）：HTTP 400 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Result<Void>> handleMessageNotReadable(HttpMessageNotReadableException e) {
+        log.warn("请求体解析失败: {}", e.getMessage());
+        return ResponseEntity.badRequest()
+                .body(Result.fail(ResultCode.BAD_REQUEST, "请求体格式错误，请检查字段类型"));
+    }
+
+    /** 请求方法不支持（如把 POST 发到 GET 接口）：HTTP 405，避免被兜底成 500 */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+        log.warn("请求方法不支持: method={}, message={}", e.getMethod(), e.getMessage());
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(Result.fail(HttpStatus.METHOD_NOT_ALLOWED.value(), "请求方法不支持：" + e.getMethod()));
+    }
+
+    /** 请求内容类型不支持：HTTP 415 */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException e) {
+        log.warn("请求内容类型不支持: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(Result.fail(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value(), "请求内容类型不支持"));
     }
 
     /** 兜底异常：HTTP 500，不向前端暴露内部细节 */
