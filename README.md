@@ -2,6 +2,8 @@
 
 面向中小企业的低代码数据可视化平台：**数据源 → 数据集 → 拖拽大屏 → 发布分享 → 查看端**。
 
+> 仓库地址：https://github.com/jin99888888/lowcode-viz
+
 - 后端：Spring Boot 3.3.5 + Java 21 + MyBatis-Plus + Spring Security(JWT) + Knife4j
 - 前端：Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts
 - 数据库：MySQL 8（本地演示与测试可使用 H2 内存库）
