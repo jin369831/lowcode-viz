@@ -6,6 +6,7 @@ import {
   Back,
   Check,
   Collection,
+  FullScreen,
   RefreshLeft,
   RefreshRight,
   Setting,
@@ -18,6 +19,7 @@ import DesignerSettingsDialog from '@/components/designer/DesignerSettingsDialog
 import TemplateSaveDialog from '@/components/template/TemplateSaveDialog.vue'
 import { createPage, getPage, isPageVersionConflict, updatePage } from '@/api/page'
 import { useCanvasPointer } from '@/composables/useCanvasPointer'
+import { useWheelZoom } from '@/composables/useWheelZoom'
 import { useDesignerDataset } from '@/composables/useDesignerDataset'
 import { useDesignerHistory } from '@/composables/useDesignerHistory'
 import { useUserStore } from '@/stores/user'
@@ -251,10 +253,37 @@ const pointer = useCanvasPointer({
   onSelect: (uid) => {
     selectedUid.value = uid
   },
+  // 滚轮缩放后的实际比例（10% ~ 300%），拖拽 / 键盘微调都按它换算
+  scale: () => zoom.scale.value,
 })
 
+/** 滚轮缩放：基础比例取「适应窗口」比例，缩放范围 10% ~ 300% */
+const zoom = useWheelZoom({ getBaseScale: () => pointer.fitScale.value })
+
+/** 画布滚动容器（既用于计算适应窗口比例，也用于锚点缩放） */
+const canvasWrapEl = ref<HTMLElement | null>(null)
+
+/** 当前缩放百分比文案（供工具栏显示） */
+const zoomPercent = computed(() => Math.round(zoom.scale.value * 100))
+
+/** 画布容器就绪：开始监听尺寸变化，并记录容器用于锚点滚动 */
+function handleCanvasReady(element: HTMLElement): void {
+  canvasWrapEl.value = element
+  attach(element)
+  zoom.attach(element)
+}
+
+/** 恢复适应窗口 */
+function resetZoom(): void {
+  zoom.reset()
+}
+
+/** 缩放到 100% */
+function zoomToHundred(): void {
+  zoom.zoomTo(1)
+}
+
 const {
-  scale,
   stageStyle,
   canvasStyle,
   resizeHandles,
@@ -723,7 +752,12 @@ onBeforeRouteLeave(async () => {
         <el-button :icon="Setting" @click="openSettings">页面设置</el-button>
       </div>
       <div class="designer__toolbar-group">
-        <span class="designer__scale">缩放 {{ Math.round(scale * 100) }}%</span>
+        <button type="button" class="designer__scale" title="点击恢复适应窗口" @click="resetZoom">
+          <el-icon><FullScreen /></el-icon>
+          <span>{{ zoomPercent }}%</span>
+        </button>
+        <el-button size="small" @click="resetZoom">适应窗口</el-button>
+        <el-button size="small" @click="zoomToHundred">100%</el-button>
         <el-button :icon="RefreshLeft" :disabled="!canUndo" @click="undo">撤销</el-button>
         <el-button :icon="RefreshRight" :disabled="!canRedo" @click="redo">重做</el-button>
         <el-button v-if="canUseTemplate" :icon="Collection" @click="openPageTemplate">
@@ -765,7 +799,7 @@ onBeforeRouteLeave(async () => {
         :rows-for="dataset.rowsFor"
         :columns-for="dataset.columnsFor"
         :unresolved-uids="unresolvedUids"
-        @ready="attach"
+        @ready="handleCanvasReady"
         @select-none="clearSelection"
         @select="selectComponent"
         @move-start="beginMove"

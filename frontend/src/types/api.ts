@@ -248,6 +248,13 @@ export interface DatasetPreviewColumn {
   dataType: DatasetDataType
 }
 
+/** 数据过滤规则（多条之间 AND，enabled=false 不参与计算） */
+export interface DatasetFilterRule {
+  name: string
+  expression: string
+  enabled: boolean
+}
+
 /** 预览结果（最多 200 行） */
 export interface DatasetPreview {
   columns: DatasetPreviewColumn[]
@@ -257,6 +264,15 @@ export interface DatasetPreview {
   /** 命中行数超过 200 时为 true */
   truncated: boolean
   elapsedMs: number
+  /** 过滤前总行数（后端 task-19 新增，旧接口可能缺省） */
+  totalRows?: number
+  /** 过滤后返回行数（后端 task-19 新增，旧接口可能缺省） */
+  returnedRows?: number
+}
+
+/** 过滤规则校验结果（POST /api/datasets/validate-filters） */
+export interface ValidateFiltersResult {
+  valid: boolean
 }
 
 /** 数据集详情 / 列表行 */
@@ -273,9 +289,11 @@ export interface DatasetVO {
   updateTime?: string | null
   fields: DatasetField[]
   params: DatasetParam[]
+  /** 数据过滤规则（旧接口可能不返回） */
+  filterRules?: DatasetFilterRule[] | null
 }
 
-/** 新建 / 修改数据集入参（fields/params 整体覆盖） */
+/** 新建 / 修改数据集入参（fields/params/filterRules 整体覆盖） */
 export interface DatasetPayload {
   name: string
   datasourceId: number
@@ -284,6 +302,7 @@ export interface DatasetPayload {
   status: number
   fields: Array<Omit<DatasetField, 'id'>>
   params: Array<Omit<DatasetParam, 'id'>>
+  filterRules?: DatasetFilterRule[]
 }
 
 /** 数据集分页查询 */
@@ -298,6 +317,8 @@ export interface DatasetPreviewPayload {
   datasourceId: number
   sqlText: string
   params: Record<string, string>
+  /** 即时预览时应用的过滤规则（后端会按 enabled 过滤） */
+  filterRules?: DatasetFilterRule[]
 }
 
 /** 已保存数据集预览入参（POST /api/datasets/{id}/preview） */

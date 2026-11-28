@@ -37,8 +37,23 @@
 }
 
 .designer__scale {
-  color: var(--el-text-color-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  height: 24px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-regular);
   font-size: 12px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.designer__scale:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
 }
 
 .designer__body {

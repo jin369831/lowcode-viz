@@ -28,6 +28,15 @@ const loading = ref(true)
 const autoRefresh = ref(true)
 let refreshTimer: number | null = null
 
+/** 页面实际缩放比例（PageRenderer 上报，用于工具栏百分比） */
+const scale = ref(0.4)
+const rendererRef = ref<InstanceType<typeof PageRenderer> | null>(null)
+
+/** 点击百分比：恢复适应窗口 */
+function handleResetZoom(): void {
+  rendererRef.value?.resetZoom()
+}
+
 const { rows, columns, loading: dataLoading, load: loadPreviewData } = useDatasetPreview()
 
 const datasetColumns = computed<Record<number, DatasetPreviewColumn[]>>(() => columns.value)
@@ -126,16 +135,27 @@ onBeforeUnmount(() => {
   <div class="screen-page">
     <PageRenderer
       v-if="!loading"
+      ref="rendererRef"
+      zoomable
       :canvas="canvas"
       :components="components"
       :rows="rows"
       :columns="datasetColumns"
       :loading="dataLoading"
+      @scale-change="scale = $event"
     />
     <div v-else class="screen-page__loading">页面加载中…</div>
 
     <div class="screen-page__toolbar">
       <span class="screen-page__name">{{ pageName || '大屏预览' }}</span>
+      <button
+        type="button"
+        class="screen-page__scale"
+        title="点击恢复适应窗口"
+        @click="handleResetZoom"
+      >
+        {{ Math.round(scale * 100) }}%
+      </button>
       <el-switch
         v-model="autoRefresh"
         size="small"
@@ -181,6 +201,23 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(110, 168, 255, 0.28);
   color: rgba(255, 255, 255, 0.86);
   font-size: 13px;
+}
+
+.screen-page__scale {
+  padding: 0 8px;
+  height: 24px;
+  border: 1px solid rgba(110, 168, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 238, 255, 0.9);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.screen-page__scale:hover {
+  color: #ffffff;
+  border-color: rgba(140, 190, 255, 0.8);
 }
 
 .screen-page__name {

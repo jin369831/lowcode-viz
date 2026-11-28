@@ -2,17 +2,31 @@ import { describe, expect, it } from 'vitest'
 import {
   buildDefaultFields,
   buildDefaultParamValues,
+  buildFilterRules,
   buildSqlSummary,
+  countEnabledFilters,
   findDuplicateParamNames,
   findMissingRequiredParams,
   formatPreviewCell,
+  hasInvalidRule,
   inferDataType,
   isValidParamName,
+  summarizeFilters,
   syncFieldsFromPreview,
   toPreviewColumns,
   validateDatasetParams,
 } from '@/utils/dataset'
-import type { DatasetField, DatasetParam } from '@/types/api'
+import type { DatasetField, DatasetFilterRule, DatasetParam } from '@/types/api'
+
+/** 构造过滤规则的便捷方法 */
+function createRule(overrides: Partial<DatasetFilterRule> = {}): DatasetFilterRule {
+  return {
+    name: '金额大于100',
+    expression: 'AMOUNT > 100',
+    enabled: true,
+    ...overrides,
+  }
+}
 
 /** 构造参数的便捷方法（只关心参数名/默认值/必填时使用） */
 function createParam(overrides: Partial<DatasetParam> = {}): DatasetParam {
@@ -334,3 +348,70 @@ describe('toPreviewColumns - 预览列结构', () => {
     ])
   })
 })
+
+describe('buildFilterRules - 过滤规则清洗', () => {
+  it('裁剪首尾空白、丢弃全空行、enabled 缺省为 true', () => {
+    const rules = buildFilterRules([
+      createRule({ name: ' 金额大于100 ', expression: ' AMOUNT > 100 ' }),
+      createRule({ name: '   ', expression: '  ' }),
+      { name: '', expression: "REGION != '华南'", enabled: false },
+    ])
+    expect(rules).toEqual([
+      { name: '金额大于100', expression: 'AMOUNT > 100', enabled: true },
+      { name: '', expression: "REGION != '华南'", enabled: false },
+    ])
+  })
+
+  it('最多保留 10 条', () => {
+    const rules = Array.from({ length: 12 }, (_, index) =>
+      createRule({ name: `规则${index + 1}`, expression: 'A > 0' }),
+    )
+    expect(buildFilterRules(rules)).toHaveLength(10)
+    expect(buildFilterRules(null)).toEqual([])
+  })
+
+  it('名称与表达式超长时按契约截断', () => {
+    const rules = buildFilterRules([
+      createRule({ name: 'n'.repeat(60), expression: 'A'.repeat(520) }),
+    ])
+    expect(rules[0].name).toHaveLength(50)
+    expect(rules[0].expression).toHaveLength(500)
+  })
+})
+
+describe('summarizeFilters / countEnabledFilters', () => {
+  it('无规则显示「未配置过滤」', () => {
+    expect(summarizeFilters([])).toBe('未配置过滤')
+    expect(summarizeFilters(null)).toBe('未配置过滤')
+    expect(countEnabledFilters([])).toBe(0)
+  })
+
+  it('有规则时统计总条数与停用条数', () => {
+    const rules = [
+      createRule(),
+      createRule({ name: '排除华南', expression: "REGION != '华南'", enabled: false }),
+    ]
+    expect(summarizeFilters(rules)).toBe('2 条过滤（1 条未启用）')
+    expect(countEnabledFilters(rules)).toBe(1)
+  })
+
+  it('全部启用时不带停用说明', () => {
+    expect(summarizeFilters([createRule(), createRule({ name: 'B', expression: 'B > 1' })])).toBe(
+      '2 条过滤',
+    )
+  })
+})
+
+describe('hasInvalidRule', () => {
+  it('名称或表达式缺失时返回 true', () => {
+    expect(hasInvalidRule([createRule({ name: '' })])).toBe(true)
+    expect(hasInvalidRule([createRule({ expression: '  ' })])).toBe(true)
+  })
+
+  it('完整规则 / 全空行 / 空列表返回 false', () => {
+    expect(hasInvalidRule([createRule()])).toBe(false)
+    expect(hasInvalidRule([createRule({ name: '', expression: '' })])).toBe(false)
+    expect(hasInvalidRule(null)).toBe(false)
+  })
+})
+

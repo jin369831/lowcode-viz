@@ -4,12 +4,14 @@
  * - 参数名校验 / 重名校验
  * - 预览参数默认值回填与必填校验
  * - 由预览结果 columns 生成字段默认值（数据类型推测 number/date/string/boolean）
+ * - 数据过滤规则：清洗、摘要、合法性判断
  */
 import type {
   DatasetDataType,
   DatasetField,
   DatasetFieldFormat,
   DatasetFieldRole,
+  DatasetFilterRule,
   DatasetParam,
   DatasetPreviewColumn,
 } from '@/types/api'
@@ -19,6 +21,15 @@ export const SQL_SUMMARY_MAX_LENGTH = 80
 
 /** 参数名规则：字母或下划线开头，后接字母/数字/下划线 */
 export const PARAM_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** 数据过滤规则上限（契约 §2.1：最多 10 条） */
+export const MAX_FILTER_RULES = 10
+
+/** 过滤规则名称最大长度（契约 §2.1） */
+export const FILTER_NAME_MAX_LENGTH = 50
+
+/** 过滤规则表达式最大长度（契约 §2.1） */
+export const FILTER_EXPRESSION_MAX_LENGTH = 500
 
 /**
  * 生成列表页展示用的单行 SQL 摘要。
@@ -254,3 +265,74 @@ export function toPreviewColumns(
     dataType: column.dataType,
   }))
 }
+
+/* ---------------------------- 数据过滤规则 ---------------------------- */
+
+/** 过滤规则是否「有内容」：名称或表达式至少一项非空 */
+function hasRuleContent(rule: DatasetFilterRule): boolean {
+  return Boolean(rule.name?.trim()) || Boolean(rule.expression?.trim())
+}
+
+/**
+ * 清洗过滤规则，返回可直接提交给后端的结构：
+ * - 去掉名称与表达式都为空的空行；
+ * - 名称 / 表达式去首尾空白；
+ * - 名称超过 50、表达式超过 500 时截断；
+ * - 最多保留 10 条（超出部分丢弃）。
+ */
+export function buildFilterRules(
+  rules: readonly DatasetFilterRule[] | null | undefined,
+): DatasetFilterRule[] {
+  return (rules ?? [])
+    .filter((rule) => hasRuleContent(rule))
+    .slice(0, MAX_FILTER_RULES)
+    .map((rule) => ({
+      name: (rule.name ?? '').trim().slice(0, FILTER_NAME_MAX_LENGTH),
+      expression: (rule.expression ?? '')
+        .trim()
+        .slice(0, FILTER_EXPRESSION_MAX_LENGTH),
+      enabled: rule.enabled !== false,
+    }))
+}
+
+/** 启用的过滤规则条数（列表页标记用） */
+export function countEnabledFilters(
+  rules: readonly DatasetFilterRule[] | null | undefined,
+): number {
+  return buildFilterRules(rules).filter((rule) => rule.enabled).length
+}
+
+/**
+ * 规则摘要文案：
+ * - 无规则（或全为空行）→ '未配置过滤'
+ * - 有规则 → '2 条过滤' / '2 条过滤（1 条未启用）'
+ */
+export function summarizeFilters(
+  rules: readonly DatasetFilterRule[] | null | undefined,
+): string {
+  const list = buildFilterRules(rules)
+  if (list.length === 0) {
+    return '未配置过滤'
+  }
+  const disabled = list.filter((rule) => !rule.enabled).length
+  return disabled > 0
+    ? `${list.length} 条过滤（${disabled} 条未启用）`
+    : `${list.length} 条过滤`
+}
+
+/**
+ * 是否存在不合法（填写不完整）的规则：
+ * 有内容但名称或表达式为空 → true。
+ * 完全空白的行视为未填写，不在此处报错（保存时由 buildFilterRules 丢弃）。
+ */
+export function hasInvalidRule(
+  rules: readonly DatasetFilterRule[] | null | undefined,
+): boolean {
+  return (rules ?? []).some((rule) => {
+    if (!hasRuleContent(rule)) {
+      return false
+    }
+    return !rule.name?.trim() || !rule.expression?.trim()
+  })
+}
+

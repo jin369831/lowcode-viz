@@ -18,7 +18,7 @@ import {
 import { listDataSources } from '@/api/datasource'
 import { useUserStore } from '@/stores/user'
 import { hasPerm } from '@/utils/permissions'
-import { buildSqlSummary } from '@/utils/dataset'
+import { buildSqlSummary, countEnabledFilters } from '@/utils/dataset'
 import type { DatasetQuery, DatasetVO, DataSourceVO } from '@/types/api'
 
 const router = useRouter()
@@ -231,9 +231,20 @@ onMounted(() => {
             {{ row.datasourceName || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="SQL 摘要" min-width="260" show-overflow-tooltip>
+        <el-table-column label="SQL 摘要" min-width="260">
           <template #default="{ row }">
-            <span class="page__sql">{{ buildSqlSummary(row.sqlText) }}</span>
+            <div class="page__sql-cell">
+              <span class="page__sql" :title="row.sqlText">{{ buildSqlSummary(row.sqlText) }}</span>
+              <!-- 过滤规则标记：仅有启用的规则时展示条数 -->
+              <el-tag
+                v-if="countEnabledFilters(row.filterRules) > 0"
+                size="small"
+                type="info"
+                class="page__filter-tag"
+              >
+                {{ countEnabledFilters(row.filterRules) }} 条过滤
+              </el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90">
@@ -322,9 +333,24 @@ onMounted(() => {
   margin-top: 16px;
 }
 
+.page__sql-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
 .page__sql {
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--app-font-mono);
   font-size: 12px;
   color: var(--app-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page__filter-tag {
+  flex-shrink: 0;
 }
 </style>

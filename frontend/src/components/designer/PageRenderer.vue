@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ComponentRenderer from '@/components/designer/ComponentRenderer.vue'
 import type { CanvasConfig, DatasetPreviewColumn, PageComponent } from '@/types/api'
+import { useWheelZoom } from '@/composables/useWheelZoom'
 import { computeFitScale } from '@/utils/view'
 
 /**
- * 只读页面渲染器（P0 四期）：公开查看端 / 大屏预览 / 版本快照共用。
- * - 画布按设计稿尺寸（默认 1920×1080）绝对定位，外层按容器等比缩放并居中；
+ * 只读页面渲染器（P0 四期 + P1 缩放）：公开查看端 / 大屏预览 / 版本快照共用。
+ * - 画布按设计稿尺寸（默认 1920×1080）绝对定位，外层按容器等比缩放；
+ * - 传入 zoomable 后支持滚轮缩放（10% ~ 300%），以光标为锚点；
  * - 组件只读渲染，复用设计器的 ComponentRenderer（ECharts option 构建不重复实现）；
  * - 没有组件时显示「该页面暂无内容」占位。
  */
@@ -26,6 +28,8 @@ const props = withDefaults(
     emptyText?: string
     /** 额外留白（px） */
     padding?: number
+    /** 是否启用滚轮缩放（查看端 / 大屏开启） */
+    zoomable?: boolean
   }>(),
   {
     rows: undefined,
@@ -33,15 +37,27 @@ const props = withDefaults(
     loading: false,
     emptyText: '该页面暂无内容',
     padding: 0,
+    zoomable: false,
   },
 )
+
+const emit = defineEmits<{
+  /** 实际缩放比例变化（0.1 ~ 3），供查看页显示百分比 */
+  'scale-change': [scale: number]
+}>()
 
 const wrapRef = ref<HTMLElement | null>(null)
 const viewport = ref({ width: 0, height: 0 })
 let observer: ResizeObserver | null = null
 
-/** 等比缩放比例：只缩小不放大，保证画布完整可见 */
-const scale = computed(() => computeFitScale(props.canvas, viewport.value))
+/** 适应窗口比例：只缩小不放大，保证画布完整可见 */
+const fitScale = computed(() => computeFitScale(props.canvas, viewport.value))
+
+/** 滚轮缩放：基础比例取适应窗口比例，范围 10% ~ 300% */
+const wheel = useWheelZoom({ getBaseScale: () => fitScale.value })
+
+/** 当前实际比例：开启缩放时取滚轮缩放比例，否则固定适应窗口 */
+const scale = computed(() => (props.zoomable ? wheel.scale.value : fitScale.value))
 
 /** 外层占位尺寸（缩放后的画布大小），用于居中 */
 const stageStyle = computed(() => ({
@@ -56,6 +72,8 @@ const canvasStyle = computed(() => ({
   background: props.canvas.background,
   transform: `scale(${scale.value})`,
 }))
+
+watch(scale, (value) => emit('scale-change', value), { immediate: true })
 
 function itemStyle(component: PageComponent): Record<string, string> {
   return {
@@ -98,6 +116,30 @@ function measure(): void {
   viewport.value = { width: rect.width, height: rect.height }
 }
 
+/** 恢复适应窗口（查看页点击百分比时调用） */
+function resetZoom(): void {
+  wheel.reset()
+}
+
+/** 缩放到指定比例（例如 100%） */
+function zoomTo(scaleValue: number): void {
+  wheel.zoomTo(scaleValue)
+}
+
+/** 挂载 / 卸载滚轮监听（仅在 zoomable 时） */
+function syncWheelListener(): void {
+  if (props.zoomable) {
+    wheel.attach(wrapRef.value)
+  } else {
+    wheel.detach()
+  }
+}
+
+watch(
+  () => props.zoomable,
+  () => syncWheelListener(),
+)
+
 onMounted(() => {
   measure()
   if (typeof ResizeObserver !== 'undefined' && wrapRef.value) {
@@ -109,16 +151,24 @@ onMounted(() => {
     })
     observer.observe(wrapRef.value)
   }
+  syncWheelListener()
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
 })
+
+defineExpose({ resetZoom, zoomTo })
 </script>
 
 <template>
-  <div ref="wrapRef" class="page-renderer" :style="{ padding: `${props.padding}px` }">
+  <div
+    ref="wrapRef"
+    class="page-renderer"
+    :class="{ 'page-renderer--zoomable': props.zoomable }"
+    :style="{ padding: `${props.padding}px` }"
+  >
     <div class="page-renderer__shell">
       <div class="page-renderer__stage" :style="stageStyle">
         <div class="page-renderer__canvas" :style="canvasStyle">
@@ -154,10 +204,17 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+/* 开启缩放后允许滚动：内容比视口大时可拖动滚动条查看 */
+.page-renderer--zoomable {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
 .page-renderer__shell {
   display: flex;
   align-items: center;
   justify-content: center;
+  margin: auto;
 }
 
 .page-renderer__stage {

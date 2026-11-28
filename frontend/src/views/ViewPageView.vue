@@ -68,6 +68,15 @@ let refreshTimer: number | null = null
 
 const isFullscreen = ref(false)
 
+/** 页面实际缩放比例（PageRenderer 上报，用于工具栏百分比） */
+const scale = ref(0.4)
+const rendererRef = ref<InstanceType<typeof PageRenderer> | null>(null)
+
+/** 点击百分比：恢复适应窗口 */
+function handleResetZoom(): void {
+  rendererRef.value?.resetZoom()
+}
+
 /** 视图阶段：由 data / loading / error 推导，模板只按 stage 分支渲染 */
 function syncStage(): void {
   stage.value = resolveViewStage({
@@ -310,11 +319,14 @@ onBeforeUnmount(() => {
     <!-- 页面内容 -->
     <div v-else class="view-page__content">
       <PageRenderer
+        ref="rendererRef"
+        zoomable
         :canvas="canvas"
         :components="components"
         :rows="rows"
         :columns="columns"
         :loading="dataLoading"
+        @scale-change="scale = $event"
       />
 
       <div class="view-page__toolbar">
@@ -338,6 +350,14 @@ onBeforeUnmount(() => {
             :value="item.value"
           />
         </el-select>
+        <button
+          type="button"
+          class="view-page__scale"
+          title="点击恢复适应窗口"
+          @click="handleResetZoom"
+        >
+          {{ Math.round(scale * 100) }}%
+        </button>
         <el-switch v-model="autoRefresh" size="small" active-text="自动刷新" inline-prompt />
         <el-button circle size="small" :icon="Refresh" title="刷新" @click="handleRefresh" />
         <el-button
@@ -451,6 +471,23 @@ onBeforeUnmount(() => {
 
 .view-page__interval {
   width: 92px;
+}
+
+.view-page__scale {
+  padding: 0 8px;
+  height: 24px;
+  border: 1px solid rgba(110, 168, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 238, 255, 0.9);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.view-page__scale:hover {
+  color: #ffffff;
+  border-color: rgba(140, 190, 255, 0.8);
 }
 
 </style>

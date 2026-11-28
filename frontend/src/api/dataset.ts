@@ -1,5 +1,6 @@
 import { request } from '@/utils/request'
 import type {
+  DatasetFilterRule,
   DatasetOption,
   DatasetPayload,
   DatasetPreview,
@@ -8,6 +9,7 @@ import type {
   DatasetSavedPreviewPayload,
   DatasetVO,
   PageResult,
+  ValidateFiltersResult,
 } from '@/types/api'
 
 /** 分页查询数据集（GET /api/datasets，权限 dataset:list） */
@@ -95,5 +97,16 @@ export function datasetOptions(): Promise<DatasetOption[]> {
   return request<DatasetOption[]>({
     url: '/datasets/options',
     method: 'get',
+  })
+}
+
+/** 校验数据过滤规则（POST /api/datasets/validate-filters，权限 dataset:add） */
+export function validateDatasetFilters(
+  filterRules: DatasetFilterRule[],
+): Promise<ValidateFiltersResult> {
+  return request<ValidateFiltersResult>({
+    url: '/datasets/validate-filters',
+    method: 'post',
+    data: { filterRules },
   })
 }

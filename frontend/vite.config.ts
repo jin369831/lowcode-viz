@@ -12,6 +12,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // 编辑器/工具保存文件时会生成临时目录（如 .api.ts.4756.xxx.tmpdir），
+    // Windows 上这些目录常处于占用状态，被 Vite 监听到会直接 EBUSY 崩溃，故忽略。
+    watch: {
+      ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/*~'],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:8080',

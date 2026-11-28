@@ -9,20 +9,26 @@ import {
   previewDataset,
   previewSavedDataset,
   updateDataset,
+  validateDatasetFilters,
 } from '@/api/dataset'
 import { listDataSources } from '@/api/datasource'
 import { useUserStore } from '@/stores/user'
 import { hasPerm } from '@/utils/permissions'
 import {
+  MAX_FILTER_RULES,
   buildDefaultParamValues,
+  buildFilterRules,
   findMissingRequiredParams,
   formatPreviewCell,
+  hasInvalidRule,
+  summarizeFilters,
   syncFieldsFromPreview,
   validateDatasetParams,
 } from '@/utils/dataset'
 import type {
   DatasetField,
   DatasetFieldFormat,
+  DatasetFilterRule,
   DatasetParam,
   DatasetParamType,
   DatasetPayload,
@@ -61,6 +67,10 @@ const form = reactive({
 
 const fields = ref<DatasetField[]>([])
 const params = ref<DatasetParam[]>([])
+/** 数据过滤规则（编辑中的草稿，保存时随数据集提交） */
+const filterRules = ref<DatasetFilterRule[]>([])
+/** 校验过滤规则中 */
+const validatingFilters = ref(false)
 /** 预览参数输入值，与 params 下标一一对应（不参与保存） */
 const previewValues = ref<string[]>([])
 
@@ -76,6 +86,7 @@ function currentSnapshot(): string {
     status: form.status,
     fields: fields.value,
     params: params.value,
+    filterRules: filterRules.value,
   })
 }
 
@@ -132,6 +143,7 @@ function applyDetail(detail: {
   status: number
   fields: DatasetField[]
   params: DatasetParam[]
+  filterRules?: DatasetFilterRule[] | null
 }): void {
   form.name = detail.name
   form.datasourceId = detail.datasourceId
@@ -145,6 +157,12 @@ function applyDetail(detail: {
   params.value = detail.params.map((param, index) => ({
     ...param,
     sortNo: index + 1,
+  }))
+  // 后端 enabled 可能为 null（默认启用），回显时统一转布尔
+  filterRules.value = (detail.filterRules ?? []).map((rule) => ({
+    name: rule.name ?? '',
+    expression: rule.expression ?? '',
+    enabled: rule.enabled !== false,
   }))
   resetPreviewValues()
 }
@@ -219,6 +237,64 @@ function currentParamValues(): Record<string, string> {
   return values
 }
 
+/* ------------------------------ 数据过滤 ------------------------------ */
+const filterSummary = computed(() => summarizeFilters(filterRules.value))
+
+/** 新增一条空规则（最多 10 条） */
+function addFilterRule(): void {
+  if (filterRules.value.length >= MAX_FILTER_RULES) {
+    ElMessage.warning(`过滤规则最多 ${MAX_FILTER_RULES} 条`)
+    return
+  }
+  const index = filterRules.value.length + 1
+  filterRules.value.push({
+    name: `规则${index}`,
+    expression: '',
+    enabled: true,
+  })
+}
+
+function removeFilterRule(index: number): void {
+  filterRules.value.splice(index, 1)
+}
+
+/** 上移 / 下移（规则按数组顺序逐条 AND，顺序仅用于阅读） */
+function moveFilterRule(index: number, offset: -1 | 1): void {
+  const target = index + offset
+  if (target < 0 || target >= filterRules.value.length) {
+    return
+  }
+  const list = filterRules.value
+  const [rule] = list.splice(index, 1)
+  list.splice(target, 0, rule)
+}
+
+/** 调后端校验表达式语法，错误信息由 request 拦截器展示 */
+async function handleValidateFilters(): Promise<void> {
+  const rules = buildFilterRules(filterRules.value)
+  if (rules.length === 0) {
+    ElMessage.warning('请先添加过滤规则')
+    return
+  }
+  if (hasInvalidRule(rules)) {
+    ElMessage.warning('请填写完整的规则名称与表达式')
+    return
+  }
+  validatingFilters.value = true
+  try {
+    const result = await validateDatasetFilters(rules)
+    if (result.valid) {
+      ElMessage.success('规则校验通过')
+    } else {
+      ElMessage.error('规则校验未通过，请检查表达式')
+    }
+  } catch {
+    // 错误提示由 request 拦截器统一处理（含后端返回的规则名与字符位置）
+  } finally {
+    validatingFilters.value = false
+  }
+}
+
 /* ------------------------------ 校验 ------------------------------ */
 function validateBeforePreview(): string | null {
   if (form.datasourceId === undefined) {
@@ -252,6 +328,12 @@ function validateBeforeSave(): string | null {
   if (!form.sqlText.trim()) {
     return '请填写 SQL 语句'
   }
+  if (filterRules.value.length > MAX_FILTER_RULES) {
+    return `过滤规则最多 ${MAX_FILTER_RULES} 条`
+  }
+  if (hasInvalidRule(filterRules.value)) {
+    return '请填写完整的过滤规则名称与表达式'
+  }
   return validateDatasetParams(params.value)
 }
 
@@ -281,12 +363,14 @@ async function handlePreview(): Promise<void> {
   previewing.value = true
   try {
     const values = currentParamValues()
+    const rules = buildFilterRules(filterRules.value)
     const result =
       isNew.value || isDirty.value
         ? await previewDataset({
             datasourceId,
             sqlText: form.sqlText.trim(),
             params: values,
+            filterRules: rules,
           })
         : await previewSavedDataset(parseId(datasetId.value) ?? 0, {
             params: values,
@@ -325,6 +409,7 @@ function buildPayload(datasourceId: number): DatasetPayload {
       required: param.required,
       sortNo: index + 1,
     })),
+    filterRules: buildFilterRules(filterRules.value),
   }
 }
 
@@ -576,6 +661,119 @@ onMounted(() => {
       </el-table>
     </el-card>
 
+    <!-- 数据过滤 -->
+    <el-card shadow="never">
+      <template #header>
+        <div class="page__card-header">
+          <div class="page__card-title">
+            <span>数据过滤</span>
+            <el-tag size="small" type="info">{{ filterSummary }}</el-tag>
+          </div>
+          <div class="page__filter-actions">
+            <el-button
+              size="small"
+              :loading="validatingFilters"
+              :disabled="!canSave"
+              @click="handleValidateFilters"
+            >
+              校验规则
+            </el-button>
+            <el-button
+              v-if="canSave"
+              size="small"
+              type="primary"
+              plain
+              :icon="Plus"
+              :disabled="filterRules.length >= MAX_FILTER_RULES"
+              @click="addFilterRule"
+            >
+              添加规则
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <el-table
+        :data="filterRules"
+        border
+        size="small"
+        empty-text="暂无过滤规则，查询结果将全部返回"
+      >
+        <el-table-column label="序号" width="60" align="center">
+          <template #default="{ $index }">{{ $index + 1 }}</template>
+        </el-table-column>
+        <el-table-column label="名称" width="180">
+          <template #default="{ row }">
+            <el-input
+              v-model="row.name"
+              maxlength="50"
+              :disabled="!canSave"
+              placeholder="如 金额大于100"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="表达式" min-width="240">
+          <template #default="{ row }">
+            <el-input
+              v-model="row.expression"
+              maxlength="500"
+              :disabled="!canSave"
+              class="page__filter-expression"
+              placeholder="如 AMOUNT > 100"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="启用" width="80" align="center">
+          <template #default="{ row }">
+            <el-switch v-model="row.enabled" :disabled="!canSave" size="small" />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" align="center">
+          <template #default="{ $index }">
+            <template v-if="canSave">
+              <el-button
+                link
+                type="primary"
+                :disabled="$index === 0"
+                @click="moveFilterRule($index as number, -1)"
+              >
+                上移
+              </el-button>
+              <el-button
+                link
+                type="primary"
+                :disabled="$index === filterRules.length - 1"
+                @click="moveFilterRule($index as number, 1)"
+              >
+                下移
+              </el-button>
+              <el-button
+                link
+                type="danger"
+                :icon="Delete"
+                @click="removeFilterRule($index as number)"
+              >
+                删除
+              </el-button>
+            </template>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="page__hint">
+        多条规则之间为 AND；停用的规则不参与过滤。字段名对应 SQL 查询结果的列名，不区分大小写。
+      </div>
+      <el-collapse class="page__filter-syntax">
+        <el-collapse-item title="表达式语法与函数说明" name="syntax">
+          <ul>
+            <li>字面量：数字 <code>120</code>、字符串 <code>'华东'</code>、<code>true</code> / <code>false</code> / <code>null</code></li>
+            <li>运算：<code>+ - * / %</code>、<code>&gt; &gt;= &lt; &lt;= == !=</code>、<code>&amp;&amp; || !</code>、括号</li>
+            <li>字符串：<code>contains</code>、<code>startsWith</code>、<code>endsWith</code>、<code>like(a, '华%')</code>、<code>in(a, b, c)</code>、<code>lower</code>、<code>upper</code>、<code>len</code></li>
+            <li>数值：<code>abs</code>、<code>round(n, digits?)</code>、<code>number</code>、<code>string</code></li>
+            <li>空值：<code>isNull(a)</code>、<code>notNull(a)</code>；其余比较遇到空值视为不通过</li>
+          </ul>
+        </el-collapse-item>
+      </el-collapse>
+    </el-card>
+
     <!-- 预览参数 -->
     <el-card v-if="params.length > 0" shadow="never">
       <template #header>预览参数</template>
@@ -623,7 +821,16 @@ onMounted(() => {
 
       <template v-if="preview">
         <div class="page__preview-meta">
-          <el-tag size="small" type="info">行数 {{ preview.rowCount }}</el-tag>
+          <!-- 有过滤规则时后端回传 totalRows / returnedRows，展示过滤前后行数 -->
+          <el-tag
+            v-if="typeof preview.totalRows === 'number'"
+            size="small"
+            type="warning"
+            data-test="preview-filter-summary"
+          >
+            过滤前 {{ preview.totalRows }} 行 → 返回 {{ preview.returnedRows ?? preview.rowCount }} 行
+          </el-tag>
+          <el-tag v-else size="small" type="info">行数 {{ preview.rowCount }}</el-tag>
           <el-tag size="small" type="info">耗时 {{ preview.elapsedMs }} ms</el-tag>
           <el-tag v-if="preview.truncated" size="small" type="warning">
             结果超过 200 行，仅显示前 200 行
@@ -766,5 +973,48 @@ onMounted(() => {
   font-family: var(--app-font-mono);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.page__card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.page__filter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.page__filter-expression :deep(.el-input__inner) {
+  font-family: var(--app-font-mono);
+  font-size: 12px;
+}
+
+.page__filter-syntax {
+  margin-top: 8px;
+  border-top: none;
+}
+
+.page__filter-syntax :deep(.el-collapse-item__header) {
+  height: 32px;
+  font-size: 12px;
+  color: var(--app-text-secondary);
+}
+
+.page__filter-syntax ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.page__filter-syntax code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background-color: var(--app-bg);
+  font-family: var(--app-font-mono);
 }
 </style>

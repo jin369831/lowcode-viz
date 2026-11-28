@@ -67,6 +67,8 @@ export interface CanvasPointerOptions {
   findComponent: (uid: string) => PageComponent | undefined
   /** 选中组件（拖拽开始时） */
   onSelect: (uid: string | null) => void
+  /** 外部缩放比例（接入滚轮缩放时传入）；缺省按容器宽度自适应 */
+  scale?: () => number
 }
 
 type PointerState =
@@ -102,7 +104,9 @@ export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [
 export interface CanvasPointerController {
   /** 画布外层容器（用于计算可用宽度） */
   wrapRef: Ref<HTMLElement | null>
-  /** 当前缩放比例（0.1 ~ 1） */
+  /** 适应窗口比例（只缩不放，用于作为滚轮缩放的基础比例） */
+  fitScale: ComputedRef<number>
+  /** 当前缩放比例（10% ~ 300%） */
   scale: ComputedRef<number>
   stageStyle: ComputedRef<Record<string, string>>
   canvasStyle: ComputedRef<Record<string, string>>
@@ -123,6 +127,8 @@ export interface CanvasPointerController {
 
 const SCALE_MIN = 0.1
 const SCALE_MAX = 1
+/** 滚轮缩放上限：画布最大可放大到 300% */
+const ZOOM_MAX = 3
 const MIN_WIDTH = 320
 
 export function useCanvasPointer(options: CanvasPointerOptions): CanvasPointerController {
@@ -130,10 +136,22 @@ export function useCanvasPointer(options: CanvasPointerOptions): CanvasPointerCo
   const wrapWidth = ref(0)
   let observer: ResizeObserver | null = null
 
-  const scale = computed(() => {
+  /** 适应窗口比例：只缩不放 */
+  const fitScale = computed(() => {
     const canvasWidth = options.canvasSize().width
     const width = wrapWidth.value > 0 ? wrapWidth.value : MIN_WIDTH
     return clampValue(width / canvasWidth, SCALE_MIN, SCALE_MAX)
+  })
+
+  /**
+   * 实际比例：接入滚轮缩放时由外部提供（10% ~ 300%），
+   * 否则退化为适应窗口比例，保证拖拽 / 选中换算始终使用真实比例。
+   */
+  const scale = computed(() => {
+    if (options.scale) {
+      return clampValue(options.scale(), SCALE_MIN, ZOOM_MAX)
+    }
+    return fitScale.value
   })
 
   const stageStyle = computed(() => ({
@@ -280,6 +298,7 @@ export function useCanvasPointer(options: CanvasPointerOptions): CanvasPointerCo
 
   return {
     wrapRef,
+    fitScale,
     scale,
     stageStyle,
     canvasStyle,
